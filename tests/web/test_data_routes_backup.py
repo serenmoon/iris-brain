@@ -10,6 +10,9 @@ from astrbot_plugin_iris_memory.iris_memory.config import init_config
 from astrbot_plugin_iris_memory.iris_memory.config.config import reset_config
 from astrbot_plugin_iris_memory.iris_memory.learning.storage import LearningStorage
 from astrbot_plugin_iris_memory.iris_memory.persona_evolution import PersonaEvolutionStorage
+from astrbot_plugin_iris_memory.iris_memory.persona_evolution.storage import (
+    PE_EXPORT_VERSION,
+)
 from astrbot_plugin_iris_memory.iris_memory.web.routes import data_routes
 from tests.persona_evolution.conftest import make_job, seed_samples
 
@@ -86,7 +89,7 @@ class TestFullBackupV11:
         assert data["version"] == "1.1"
         section = data["persona_evolution"]
         assert section is not None
-        assert section["version"] == "1.1"
+        assert section["version"] == PE_EXPORT_VERSION
         assert len(section["jobs"]) == 1
         # 全量备份不含语料原文（独立导出默认同样不含）
         assert section["samples"] == []

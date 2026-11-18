@@ -49,6 +49,7 @@ export interface EvolutionJob {
   custom_goal: string
   source_group_ids: string[]
   source_user_ids: string[]
+  include_private: boolean
   edit_mode: EvolutionEditMode
   approval_mode: EvolutionApprovalMode
   status: EvolutionJobStatus
@@ -137,6 +138,7 @@ export interface EvolutionJobInput {
   custom_goal: string
   source_group_ids: string[]
   source_user_ids: string[]
+  include_private: boolean
   edit_mode: EvolutionEditMode
   approval_mode: EvolutionApprovalMode
   trigger_sample_count: number

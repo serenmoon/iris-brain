@@ -70,6 +70,7 @@ _JOB_EDITABLE_FIELDS = (
     "custom_goal",
     "source_group_ids",
     "source_user_ids",
+    "include_private",
     "edit_mode",
     "approval_mode",
     "trigger_sample_count",
@@ -265,6 +266,11 @@ def _validate_edit_fields(data: Dict[str, Any]) -> Dict[str, Any]:
         fields["source_group_ids"] = _str_list(data.get("source_group_ids"), "source_group_ids")
     if "source_user_ids" in data:
         fields["source_user_ids"] = _str_list(data.get("source_user_ids"), "source_user_ids")
+    if "include_private" in data:
+        value = data.get("include_private")
+        if not isinstance(value, bool):
+            raise ValueError("include_private 必须是布尔值")
+        fields["include_private"] = value
     if "edit_mode" in data:
         fields["edit_mode"] = _enum(
             data.get("edit_mode"), "edit_mode", [e.value for e in EditMode]
@@ -312,6 +318,7 @@ def job_to_dict(job: Any, storage: Any = None) -> Dict[str, Any]:
         "custom_goal": job.custom_goal,
         "source_group_ids": job.source_group_ids,
         "source_user_ids": job.source_user_ids,
+        "include_private": job.include_private,
         "edit_mode": job.edit_mode,
         "approval_mode": job.approval_mode,
         "status": job.status,
@@ -329,10 +336,16 @@ def job_to_dict(job: Any, storage: Any = None) -> Dict[str, Any]:
     }
     if storage is not None:
         result["sample_total"] = storage.count_samples(
-            job.source_group_ids, job.source_user_ids, 0
+            job.source_group_ids,
+            job.source_user_ids,
+            0,
+            include_private=job.include_private,
         )
         result["sample_new"] = storage.count_samples(
-            job.source_group_ids, job.source_user_ids, job.last_sample_cursor
+            job.source_group_ids,
+            job.source_user_ids,
+            job.last_sample_cursor,
+            include_private=job.include_private,
         )
     return result
 
@@ -605,6 +618,7 @@ async def create_job():
             custom_goal=fields.get("custom_goal", ""),
             source_group_ids=fields.get("source_group_ids", []),
             source_user_ids=fields.get("source_user_ids", []),
+            include_private=fields.get("include_private", False),
             edit_mode=fields.get("edit_mode", EditMode.MANAGED_BLOCK.value),
             approval_mode=fields.get("approval_mode", ApprovalMode.AUTO.value),
             trigger_sample_count=fields.get("trigger_sample_count", 100),

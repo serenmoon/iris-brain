@@ -147,7 +147,10 @@ class PersonaEvolutionService:
             remaining = max(0, int(job.retry_not_before - time.time()))
             return False, f"Provider 退避中，约 {remaining} 秒后可重试"
         count = self._storage.count_samples(
-            job.source_group_ids, job.source_user_ids, job.last_sample_cursor
+            job.source_group_ids,
+            job.source_user_ids,
+            job.last_sample_cursor,
+            include_private=job.include_private,
         )
         if count < job.trigger_sample_count:
             return False, f"新增语料 {count} 条，未达门槛 {job.trigger_sample_count}"
@@ -260,7 +263,10 @@ class PersonaEvolutionService:
             # ---- 语料门槛（§8.1/§8.2）----
             since_id = 0 if manual else job.last_sample_cursor
             eligible = self._storage.count_samples(
-                job.source_group_ids, job.source_user_ids, since_id
+                job.source_group_ids,
+                job.source_user_ids,
+                since_id,
+                include_private=job.include_private,
             )
             if manual:
                 minimum = int(
@@ -335,7 +341,10 @@ class PersonaEvolutionService:
 
             # ---- 抽样（§7.4）----
             samples = self._storage.fetch_samples(
-                job.source_group_ids, job.source_user_ids, since_id
+                job.source_group_ids,
+                job.source_user_ids,
+                since_id,
+                include_private=job.include_private,
             )
             selected = stratified_sample(
                 samples,

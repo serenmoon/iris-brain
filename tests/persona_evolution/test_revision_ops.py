@@ -5,7 +5,10 @@ import sqlite3
 import pytest
 
 from astrbot_plugin_iris_memory.iris_memory.persona_evolution import PersonaEvolutionStorage
-from astrbot_plugin_iris_memory.iris_memory.persona_evolution.storage import SCHEMA_VERSION
+from astrbot_plugin_iris_memory.iris_memory.persona_evolution.storage import (
+    PE_EXPORT_VERSION,
+    SCHEMA_VERSION,
+)
 from astrbot_plugin_iris_memory.iris_memory.persona_evolution.models import (
     ErrorCode,
     EvolutionJob,
@@ -437,7 +440,7 @@ class TestExportImport:
 
         data = storage.export_all()
 
-        assert data["version"] == "1.1"
+        assert data["version"] == PE_EXPORT_VERSION
         assert data["samples"] == []  # 默认不含语料原文
         assert len(data["jobs"]) == 1
         assert len(data["revisions"]) == 2

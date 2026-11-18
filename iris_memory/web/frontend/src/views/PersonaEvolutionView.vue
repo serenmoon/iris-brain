@@ -309,6 +309,9 @@
                       <v-chip size="small" variant="tonal">目标：{{ goalName(selectedJob.goal_preset_id) }}</v-chip>
                       <v-chip size="small" variant="tonal">群：{{ scopeLabel(selectedJob.source_group_ids) }}</v-chip>
                       <v-chip size="small" variant="tonal">用户：{{ scopeLabel(selectedJob.source_user_ids) }}</v-chip>
+                      <v-chip size="small" :variant="selectedJob.include_private ? 'flat' : 'tonal'" :color="selectedJob.include_private ? 'primary' : undefined">
+                        私聊：{{ selectedJob.include_private ? '包含' : '不包含' }}
+                      </v-chip>
                       <v-chip size="small" variant="tonal">触发：{{ selectedJob.trigger_sample_count }} 条 + {{ selectedJob.min_interval_hours }} 小时</v-chip>
                       <v-chip v-if="selectedJob.consecutive_failures" size="small" color="error" variant="tonal">
                         连续失败 {{ selectedJob.consecutive_failures }} 次
@@ -518,6 +521,14 @@
             label="学习来源用户 ID（留空 = 匹配群中的全部真人用户）"
             multiple chips closable-chips variant="outlined"
           />
+          <v-checkbox
+            v-model="form.include_private"
+            label="包含私聊语料"
+            hint="私聊属于个人数据：需先在插件配置里开启「采集私聊语料」，勾选后不受「学习来源群」限制"
+            persistent-hint
+            density="compact"
+            class="mb-3"
+          />
           <v-row>
             <v-col cols="12" md="6"><v-text-field v-model.number="form.trigger_sample_count" type="number" min="1" label="自动触发新增有效消息数" variant="outlined" /></v-col>
             <v-col cols="12" md="6"><v-text-field v-model.number="form.min_interval_hours" type="number" min="1" max="720" label="两次成功迭代最短间隔（小时）" variant="outlined" /></v-col>
@@ -629,7 +640,7 @@ const snackbarColor = ref('success')
 
 const blankForm = (): EvolutionJobInput => ({
   persona_id: '', name: '', goal_preset_id: 'natural', custom_goal: '',
-  source_group_ids: [], source_user_ids: [], edit_mode: 'managed_block', approval_mode: 'auto',
+  source_group_ids: [], source_user_ids: [], include_private: false, edit_mode: 'managed_block', approval_mode: 'auto',
   trigger_sample_count: 100, min_interval_hours: 24, provider_id: '', reviewer_provider_id: '', protected_fragments: []
 })
 const form = reactive<EvolutionJobInput>(blankForm())
@@ -728,6 +739,7 @@ function openEdit() {
     custom_goal: selectedJob.value.custom_goal,
     source_group_ids: [...selectedJob.value.source_group_ids],
     source_user_ids: [...selectedJob.value.source_user_ids],
+    include_private: selectedJob.value.include_private,
     edit_mode: selectedJob.value.edit_mode,
     approval_mode: selectedJob.value.approval_mode,
     trigger_sample_count: selectedJob.value.trigger_sample_count,

@@ -17,6 +17,9 @@ from quart import Quart, request
 from astrbot_plugin_iris_memory.iris_memory.config import init_config
 from astrbot_plugin_iris_memory.iris_memory.config.config import reset_config
 from astrbot_plugin_iris_memory.iris_memory.persona_evolution import PersonaEvolutionStorage
+from astrbot_plugin_iris_memory.iris_memory.persona_evolution.storage import (
+    PE_EXPORT_VERSION,
+)
 from astrbot_plugin_iris_memory.iris_memory.persona_evolution.service import PersonaEvolutionService
 from astrbot_plugin_iris_memory.iris_memory.web.routes import persona_evolution as pe_routes
 from tests.persona_evolution.conftest import make_job, seed_samples
@@ -290,6 +293,32 @@ class TestPersonas:
 
 
 class TestJobsCrud:
+    @pytest.mark.asyncio
+    async def test_job_include_private_roundtrip(self, web_env):
+        web_env.pm.add_persona("p2", BASE)
+        client = web_env.app.test_client()
+
+        # 类型非法直接 400
+        resp = await client.post(
+            f"{PREFIX}/jobs", json={"persona_id": "p2", "include_private": "yes"}
+        )
+        assert resp.status_code == 400
+
+        # 创建时开启
+        resp = await client.post(
+            f"{PREFIX}/jobs", json={"persona_id": "p2", "include_private": True}
+        )
+        assert resp.status_code == 200
+        job = (await resp.get_json())["job"]
+        assert job["include_private"] is True
+
+        # 更新为关闭
+        resp = await client.put(
+            f"{PREFIX}/jobs/{job['id']}", json={"include_private": False}
+        )
+        assert resp.status_code == 200
+        assert (await resp.get_json())["job"]["include_private"] is False
+
     @pytest.mark.asyncio
     async def test_create_job_validation(self, web_env):
         web_env.pm.add_persona("p1", BASE)
@@ -652,7 +681,7 @@ class TestExportImportEndpoints:
         resp = await client.get(f"{PREFIX}/export")
         assert resp.status_code == 200
         data = json.loads(await resp.get_data(as_text=True))
-        assert data["version"] == "1.1"
+        assert data["version"] == PE_EXPORT_VERSION
         assert len(data["jobs"]) == 1
         assert data["samples"] == []
 

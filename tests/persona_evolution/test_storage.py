@@ -177,6 +177,35 @@ class TestScopeCount:
         assert storage.count_samples() == first_two + 1
 
 
+class TestPrivateScope:
+    """私聊语料（private: 前缀会话键）的范围过滤"""
+
+    @pytest.fixture(autouse=True)
+    def _seed(self, storage):
+        insert_sample(storage, group_id="g1", user_id="u1", text="群聊的一条消息")
+        insert_sample(
+            storage, group_id="private:umo:u1", user_id="u1", text="私聊的一条消息"
+        )
+
+    def test_default_excludes_private(self, storage):
+        assert storage.count_samples() == 1
+        assert storage.count_samples(group_ids=["g1"]) == 1
+        assert len(storage.fetch_samples()) == 1
+
+    def test_include_private_without_group_filter(self, storage):
+        assert storage.count_samples(include_private=True) == 2
+        assert len(storage.fetch_samples(include_private=True)) == 2
+
+    def test_include_private_with_group_filter_keeps_private(self, storage):
+        # 勾选「包含私聊语料」时，来源群过滤不再排除私聊
+        assert storage.count_samples(group_ids=["g1"], include_private=True) == 2
+        assert storage.count_samples(group_ids=["g9"], include_private=True) == 1
+
+    def test_user_filter_applies_to_private(self, storage):
+        assert storage.count_samples(user_ids=["u1"], include_private=True) == 2
+        assert storage.count_samples(user_ids=["u2"], include_private=True) == 0
+
+
 class TestSampleDedupe:
     """dedupe_hash 唯一约束"""
 

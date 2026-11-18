@@ -147,6 +147,15 @@ def test_private_chat_collection_is_wired():
     assert "persona_evolution.collect_private" in component, "私聊采集配置没有接线"
 
 
+def test_private_job_switch_is_wired():
+    storage = _read("iris_memory/persona_evolution/storage.py")
+    assert "include_private" in storage, "任务级私聊开关（数据库列/范围过滤）被删除了"
+    service = _read("iris_memory/persona_evolution/service.py")
+    assert "include_private=job.include_private" in service, "抽样没有使用任务级私聊开关"
+    routes = _read("iris_memory/web/routes/persona_evolution.py")
+    assert '"include_private"' in routes, "任务接口没有暴露 include_private"
+
+
 def test_metadata_version_uses_fork_scheme():
     metadata = _read(METADATA)
     match = re.search(r"^version:\s*(\S+)", metadata, re.MULTILINE)

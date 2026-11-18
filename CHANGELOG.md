@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [1.20] - 2026-11-18
+
+### Added
+
+- **迭代任务级「包含私聊语料」开关**：面板「新建/编辑迭代任务」对话框新增勾选框，勾选后该任务的语料范围不受「学习来源群」限制，私聊语料一并参与均衡抽样；不勾选则只学群聊。个人数据是否入库仍由插件配置 `persona_evolution.collect_private`（默认关）单独控制，两层开关互不覆盖。
+
+### Changed
+
+- `persona_evolution.db` schema 升级到 **v4**：`evolution_jobs` 新增 `include_private` 列（旧库自动迁移，迁移前自动备份为 `persona_evolution.backup_v3.db`）。
+- 语料导出格式 `PE_EXPORT_VERSION` 升到 `1.2`，导入时 `include_private` 缺省为 `false`。
+- `Job` 序列化与统计口径同步：任务详情里的 `sample_total`/`sample_new` 按任务是否包含私聊语料计数。
+
 ## [1.10] - 2026-11-18
 
 ### Added

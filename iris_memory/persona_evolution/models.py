@@ -122,6 +122,7 @@ class EvolutionJob:
     Attributes:
         source_group_ids: 语料来源群过滤，空列表表示全部群聊
         source_user_ids: 语料来源用户过滤，空列表表示匹配群内全部真人用户
+        include_private: 是否把私聊语料纳入抽样（个人数据，默认不纳入）
         last_sample_cursor: 自动触发语料计数基线（最近一次成功迭代时的最大 Sample ID）
     """
 
@@ -132,6 +133,7 @@ class EvolutionJob:
     custom_goal: str = ""
     source_group_ids: List[str] = field(default_factory=list)
     source_user_ids: List[str] = field(default_factory=list)
+    include_private: bool = False
     edit_mode: str = EditMode.MANAGED_BLOCK.value
     approval_mode: str = ApprovalMode.AUTO.value
     status: str = JobStatus.ACTIVE.value

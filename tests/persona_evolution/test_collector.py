@@ -41,7 +41,7 @@ class TestScopeExclusion:
         event = make_event(umo="aiocqhttp:FriendMessage:u1")
         row_id = await _collect(private_collector, event, adapter)
         assert row_id is not None
-        rows = private_collector._storage.fetch_samples()
+        rows = private_collector._storage.fetch_samples(include_private=True)
         assert len(rows) == 1
         assert rows[0]["group_id"] == "private:aiocqhttp:FriendMessage:u1"
         assert rows[0]["user_id"] == "u1"
@@ -54,7 +54,7 @@ class TestScopeExclusion:
         adapter = make_adapter(is_group=False)
         row_id = await _collect(private_collector, make_event(umo=""), adapter)
         assert row_id is not None
-        rows = private_collector._storage.fetch_samples()
+        rows = private_collector._storage.fetch_samples(include_private=True)
         assert rows[0]["group_id"] == "private:aiocqhttp:u1"
 
     @pytest.mark.asyncio
@@ -72,7 +72,9 @@ class TestScopeExclusion:
             is not None
         )
         assert private_collector._storage.count_samples(["g1"], []) == 1
-        assert private_collector._storage.count_samples() == 2
+        # 默认口径（不含私聊）只统计群聊；显式开启才纳入私聊
+        assert private_collector._storage.count_samples() == 1
+        assert private_collector._storage.count_samples(include_private=True) == 2
 
     @pytest.mark.asyncio
     async def test_bot_self_message_excluded(self, collector):

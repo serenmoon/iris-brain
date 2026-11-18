@@ -40,10 +40,10 @@ from .models import (
 logger = get_logger("persona_evolution.storage")
 
 # 当前 schema 版本（迁移按版本号顺序执行）
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # 组件级导出格式版本（文档 §19，与全量备份 1.1 对齐）
-PE_EXPORT_VERSION = "1.1"
+PE_EXPORT_VERSION = "1.2"
 
 # update_job 允许修改的字段白名单，防止 SQL 拼接注入
 _JOB_UPDATABLE_FIELDS = (
@@ -52,6 +52,7 @@ _JOB_UPDATABLE_FIELDS = (
     "custom_goal",
     "source_group_ids_json",
     "source_user_ids_json",
+    "include_private",
     "edit_mode",
     "approval_mode",
     "status",
@@ -214,6 +215,11 @@ _MIGRATIONS: Dict[int, str] = {
         "INTEGER NOT NULL DEFAULT 0;"
         "ALTER TABLE evolution_jobs ADD COLUMN retry_not_before REAL"
     ),
+    # v4：Job 级私聊语料开关（私聊属于个人数据，默认不纳入抽样）。
+    3: (
+        "ALTER TABLE evolution_jobs ADD COLUMN include_private "
+        "INTEGER NOT NULL DEFAULT 0"
+    ),
 }
 
 
@@ -357,6 +363,7 @@ class PersonaEvolutionStorage:
         group_ids: Optional[List[str]] = None,
         user_ids: Optional[List[str]] = None,
         since_id: int = 0,
+        include_private: bool = False,
     ) -> int:
         """范围计数：空数组（或 None）表示该维度不限
 
@@ -370,8 +377,11 @@ class PersonaEvolutionStorage:
             group_ids: 群 ID 过滤列表
             user_ids: 用户 ID 过滤列表
             since_id: 只统计 id 大于该值的样本（自动触发增量计数）
+            include_private: 是否把私聊语料（`private:` 前缀会话）一并统计
         """
-        where, params = self._build_scope_where(group_ids, user_ids, since_id)
+        where, params = self._build_scope_where(
+            group_ids, user_ids, since_id, include_private
+        )
         with self._lock:
             row = self._db.execute(
                 f"SELECT COUNT(*) AS c FROM style_samples{where}", params
@@ -384,9 +394,12 @@ class PersonaEvolutionStorage:
         user_ids: Optional[List[str]] = None,
         since_id: int = 0,
         limit: Optional[int] = None,
+        include_private: bool = False,
     ) -> List[Dict[str, Any]]:
         """按范围取语料（按 id 升序，供均衡抽样）"""
-        where, params = self._build_scope_where(group_ids, user_ids, since_id)
+        where, params = self._build_scope_where(
+            group_ids, user_ids, since_id, include_private
+        )
         sql = f"SELECT * FROM style_samples{where} ORDER BY id"
         if limit is not None:
             sql += " LIMIT ?"
@@ -400,13 +413,31 @@ class PersonaEvolutionStorage:
         group_ids: Optional[List[str]],
         user_ids: Optional[List[str]],
         since_id: int,
+        include_private: bool = False,
     ) -> tuple[str, List[Any]]:
+        """构造语料范围 WHERE 子句
+
+        私聊语料用 ``private:<umo>`` 作为会话键存放在 group_id 列：
+        - ``include_private=True``：私聊语料一并纳入；若同时指定了来源群，
+          条件为「群在列表内 **或** 会话为私聊」；
+        - ``include_private=False``：排除私聊语料，只统计群聊。
+        """
         clauses: List[str] = []
         params: List[Any] = []
+        private_like = "private:%"
         if group_ids:
             placeholders = ",".join("?" for _ in group_ids)
-            clauses.append(f"group_id IN ({placeholders})")
-            params.extend(group_ids)
+            group_clause = f"group_id IN ({placeholders})"
+            if include_private:
+                clauses.append(f"({group_clause} OR group_id LIKE ?)")
+                params.extend(group_ids)
+                params.append(private_like)
+            else:
+                clauses.append(group_clause)
+                params.extend(group_ids)
+        elif not include_private:
+            clauses.append("group_id NOT LIKE ?")
+            params.append(private_like)
         if user_ids:
             placeholders = ",".join("?" for _ in user_ids)
             clauses.append(f"user_id IN ({placeholders})")
@@ -523,14 +554,14 @@ class PersonaEvolutionStorage:
                 cur = self._db.execute(
                     "INSERT INTO evolution_jobs"
                     " (persona_id, name, goal_preset_id, custom_goal,"
-                    " source_group_ids_json, source_user_ids_json,"
+                    " source_group_ids_json, source_user_ids_json, include_private,"
                     " edit_mode, approval_mode, status,"
                     " trigger_sample_count, min_interval_hours,"
                     " provider_id, reviewer_provider_id, protected_fragments_json,"
                     " last_success_at, last_sample_cursor, last_applied_revision_id,"
                     " consecutive_failures, retry_attempt_count, retry_not_before,"
                     " created_at, updated_at)"
-                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         job.persona_id,
                         job.name,
@@ -538,6 +569,7 @@ class PersonaEvolutionStorage:
                         job.custom_goal,
                         json.dumps(job.source_group_ids, ensure_ascii=False),
                         json.dumps(job.source_user_ids, ensure_ascii=False),
+                        int(job.include_private),
                         job.edit_mode,
                         job.approval_mode,
                         job.status,
@@ -638,6 +670,7 @@ class PersonaEvolutionStorage:
             custom_goal=row["custom_goal"],
             source_group_ids=_loads(row["source_group_ids_json"]),
             source_user_ids=_loads(row["source_user_ids_json"]),
+            include_private=bool(row["include_private"]),
             edit_mode=row["edit_mode"] or EditMode.MANAGED_BLOCK.value,
             approval_mode=row["approval_mode"] or ApprovalMode.AUTO.value,
             status=row["status"] or JobStatus.ACTIVE.value,
@@ -1240,6 +1273,7 @@ class PersonaEvolutionStorage:
                         custom_goal=str(jd.get("custom_goal") or ""),
                         source_group_ids=list(jd.get("source_group_ids") or []),
                         source_user_ids=list(jd.get("source_user_ids") or []),
+                        include_private=bool(jd.get("include_private", False)),
                         edit_mode=str(jd.get("edit_mode") or EditMode.MANAGED_BLOCK.value),
                         approval_mode=str(
                             jd.get("approval_mode") or ApprovalMode.AUTO.value
