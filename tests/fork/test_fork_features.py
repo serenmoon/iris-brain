@@ -139,6 +139,14 @@ def test_metadata_points_to_this_fork():
     assert FORK_REPO in _read(METADATA), "metadata.yaml 的仓库地址被改回了上游"
 
 
+def test_private_chat_collection_is_wired():
+    collector = _read("iris_memory/persona_evolution/collector.py")
+    assert "_private_session_key" in collector, "私聊语料会话键被删除了"
+    assert "allow_private" in collector, "私聊采集开关被删除了"
+    component = _read("iris_memory/persona_evolution/component.py")
+    assert "persona_evolution.collect_private" in component, "私聊采集配置没有接线"
+
+
 def test_metadata_version_uses_fork_scheme():
     metadata = _read(METADATA)
     match = re.search(r"^version:\s*(\S+)", metadata, re.MULTILINE)

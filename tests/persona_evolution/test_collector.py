@@ -29,10 +29,50 @@ class TestScopeExclusion:
         assert rows[0]["normalized_text"] == "今晚吃什么好呢"
 
     @pytest.mark.asyncio
-    async def test_private_message_excluded(self, collector):
+    async def test_private_message_excluded_by_default(self, collector):
+        """私聊属于个人数据，默认不采集"""
         adapter = make_adapter(is_group=False)
         assert await _collect(collector, make_event(), adapter) is None
         assert collector._storage.count_samples() == 0
+
+    @pytest.mark.asyncio
+    async def test_private_message_collected_when_enabled(self, private_collector):
+        adapter = make_adapter(is_group=False)
+        event = make_event(umo="aiocqhttp:FriendMessage:u1")
+        row_id = await _collect(private_collector, event, adapter)
+        assert row_id is not None
+        rows = private_collector._storage.fetch_samples()
+        assert len(rows) == 1
+        assert rows[0]["group_id"] == "private:aiocqhttp:FriendMessage:u1"
+        assert rows[0]["user_id"] == "u1"
+        assert rows[0]["normalized_text"] == "今晚吃什么好呢"
+
+    @pytest.mark.asyncio
+    async def test_private_session_key_falls_back_to_platform_user(
+        self, private_collector
+    ):
+        adapter = make_adapter(is_group=False)
+        row_id = await _collect(private_collector, make_event(umo=""), adapter)
+        assert row_id is not None
+        rows = private_collector._storage.fetch_samples()
+        assert rows[0]["group_id"] == "private:aiocqhttp:u1"
+
+    @pytest.mark.asyncio
+    async def test_private_samples_stay_out_of_group_filtered_scope(
+        self, private_collector
+    ):
+        """指定来源群的 Job 不应看到私聊语料；来源群留空时两者都纳入"""
+        assert await _collect(private_collector, make_event(), make_adapter()) is not None
+        assert (
+            await _collect(
+                private_collector,
+                make_event(umo="umo:u1", message_id="m2"),
+                make_adapter(is_group=False),
+            )
+            is not None
+        )
+        assert private_collector._storage.count_samples(["g1"], []) == 1
+        assert private_collector._storage.count_samples() == 2
 
     @pytest.mark.asyncio
     async def test_bot_self_message_excluded(self, collector):

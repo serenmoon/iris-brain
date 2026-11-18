@@ -122,6 +122,12 @@
         "hint": "用于风格归纳与人格候选生成的模型，留空则使用默认 Provider",
         "_special": "select_provider"
       },
+      "collect_private": {
+        "type": "bool",
+        "default": false,
+        "description": "采集私聊语料",
+        "hint": "开启后私聊对话也会进入风格语料池（同样经过脱敏、注入过滤与去重）。来源群留空的迭代任务会同时使用私聊语料；指定了来源群的任务不会混入。私聊属于个人数据，默认关闭"
+      },
       "review_provider": {
         "type": "string",
         "default": "",

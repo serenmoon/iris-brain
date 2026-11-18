@@ -128,11 +128,21 @@ class PersonaCollector:
 
     持有 storage 引用，完成消息过滤、PII 脱敏、去重与语料写入。
     所有公开方法异常由组件层兜底隔离。
+
+    采集范围：群聊始终采集；私聊仅在 ``allow_private=True`` 时采集，
+    私聊样本用 ``private:<umo>`` 形式的会话键写入 group_id 列，
+    这样「来源群留空」的任务会同时纳入私聊，「指定来源群」的任务不会混入。
     """
 
-    def __init__(self, storage: PersonaEvolutionStorage, store_max_chars: int = 500):
+    def __init__(
+        self,
+        storage: PersonaEvolutionStorage,
+        store_max_chars: int = 500,
+        allow_private: bool = False,
+    ):
         self._storage = storage
         self._store_max_chars = store_max_chars
+        self._allow_private = bool(allow_private)
         # 同用户短时完全重复判定缓存：{(group_id, user_id): (文本, 时间戳)}
         self._recent_texts: dict[tuple[str, str], tuple[str, float]] = {}
 
@@ -153,14 +163,22 @@ class PersonaCollector:
 
         adapter = get_adapter(event)
 
-        # 只采集群聊消息（排除私聊）
-        if not adapter.is_group_message(event):
+        user_id = adapter.get_user_id(event)
+        if not user_id:
             return None
 
-        user_id = adapter.get_user_id(event)
-        group_id = adapter.get_group_id(event)
-        if not user_id or not group_id:
-            return None
+        # 群聊与私聊分别取会话键：私聊没有群号，用 private:<umo> 作为会话维度，
+        # 与真实群号不会冲突，因此按群过滤的 Job 天然排除私聊语料。
+        if adapter.is_group_message(event):
+            group_id = adapter.get_group_id(event)
+            if not group_id:
+                return None
+            scope_label = f"群{group_id}"
+        else:
+            if not self._allow_private:
+                return None
+            group_id = self._private_session_key(event, platform, str(user_id))
+            scope_label = "私聊"
 
         # 过滤机器人自己发出的消息
         try:
@@ -183,7 +201,7 @@ class PersonaCollector:
 
         # 注入检测对原文整条拒绝（不受 sanitizer 开关控制）
         if is_injection_attempt(raw_text):
-            logger.info(f"语料采集拒绝注入消息 [群{group_id} 用户{user_id}]")
+            logger.info(f"语料采集拒绝注入消息 [{scope_label} 用户{user_id}]")
             return None
 
         normalized = self._filter_and_clean(raw_text, group_id, user_id)
@@ -226,6 +244,28 @@ class PersonaCollector:
             dedupe_hash=dedupe_hash,
             message_id=message_id,
         )
+
+    @staticmethod
+    def _private_session_key(
+        event: "AstrMessageEvent", platform: str, user_id: str
+    ) -> str:
+        """私聊会话键
+
+        语料表用 group_id 作为「会话」维度（过滤、分桶、去重都依赖它），
+        私聊没有群号，因此使用不会与真实群号冲突的 ``private:`` 前缀键。
+
+        Args:
+            event: 消息事件
+            platform: 平台名（可能为空）
+            user_id: 发送者 ID
+
+        Returns:
+            私聊会话键，优先用 unified_msg_origin，取不到时按平台+用户拼接
+        """
+        umo = getattr(event, "unified_msg_origin", "")
+        if isinstance(umo, str) and umo.strip():
+            return f"private:{umo.strip()}"
+        return f"private:{platform or 'unknown'}:{user_id}"
 
     # ------------------------------------------------------------------
     # 内部：过滤与清洗

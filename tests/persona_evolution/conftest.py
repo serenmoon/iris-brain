@@ -47,8 +47,14 @@ def storage(tmp_path: Path):
 
 @pytest.fixture
 def collector(storage: PersonaEvolutionStorage):
-    """持有真实 storage 的采集器"""
+    """持有真实 storage 的采集器（私聊采集默认关闭）"""
     return PersonaCollector(storage)
+
+
+@pytest.fixture
+def private_collector(storage: PersonaEvolutionStorage):
+    """允许采集私聊语料的采集器"""
+    return PersonaCollector(storage, allow_private=True)
 
 
 def make_event(
@@ -56,12 +62,14 @@ def make_event(
     platform: str = "aiocqhttp",
     self_id: str = "bot999",
     message_id: str | None = "m1",
+    umo: str = "",
 ):
     """构造 mock 消息事件（参照 tests/learning/test_component.py 的做法）"""
     event = MagicMock()
     event.message_str = text
     event.get_platform_name.return_value = platform
     event.get_self_id.return_value = self_id
+    event.unified_msg_origin = umo
     if message_id is None:
         event.message_obj = None
     else:

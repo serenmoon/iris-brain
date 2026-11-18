@@ -28,6 +28,7 @@ class TestSchemaJson:
             "review_provider",
             "sample_retention_days",
             "sample_max_count",
+            "collect_private",
         }
         assert items["enable"]["default"] is False
         assert items["provider"]["default"] == ""
@@ -35,6 +36,8 @@ class TestSchemaJson:
         assert items["review_provider"]["_special"] == "select_provider"
         assert items["sample_retention_days"]["default"] == 30
         assert items["sample_max_count"]["default"] == 20000
+        # 私聊属于个人数据，默认必须是关闭的
+        assert items["collect_private"]["default"] is False
 
 
 class TestDefaults:

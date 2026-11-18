@@ -112,7 +112,14 @@ class PersonaEvolutionComponent(Component):
             store_max_chars = int(
                 config.get("persona_evolution_sample_store_chars", 500) or 500
             )
-            self._collector = PersonaCollector(self._storage, store_max_chars)
+            # 私聊属于个人数据，默认不采集；需在插件配置里显式打开
+            allow_private = bool(
+                config.get("persona_evolution.collect_private", False)
+            )
+            self._collector = PersonaCollector(
+                self._storage, store_max_chars, allow_private=allow_private
+            )
+            logger.info(f"人格自迭代私聊语料采集：{'开启' if allow_private else '关闭'}")
             self._service = PersonaEvolutionService(
                 self._storage, self._context, self._db_lock
             )

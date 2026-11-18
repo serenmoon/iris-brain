@@ -1272,6 +1272,8 @@ class PersonaEvolutionConfig:
     review_provider: str = ""
     sample_retention_days: int = 30
     sample_max_count: int = 20000
+    # 私聊属于个人数据，默认不采集；开启后来源群留空的任务会纳入私聊语料
+    collect_private: bool = False
 
 
 @dataclass

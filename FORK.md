@@ -45,6 +45,7 @@ git config core.hooksPath .githooks           # 启用推送前守卫
 | 摘要前清理未解析图片占位符 | `Summarizer._clean_image_placeholders` | `test_summary_strips_image_placeholders` |
 | 重复回复去重（相邻重复 Bot 回复、同事件相同响应） | `_dedupe_l1_messages`、`llm_response_hook.py` | `test_l1_dedupe_is_wired` / `test_response_dedupe_is_present` |
 | 插件源指向本仓库 | `metadata.yaml` `repo` | `test_metadata_points_to_this_fork` |
+| 人格自迭代私聊语料（`private:<umo>` 会话键，`collect_private` 开关默认关） | `persona_evolution/collector.py` `_private_session_key` + `component.py` | `test_private_chat_collection_is_wired` |
 | 版本号规则（`1.00` / 功能 `+0.1` / 修复 `+0.0.1`，且 README 同步引用） | `metadata.yaml` `version` | `test_metadata_version_uses_fork_scheme` |
 
 新增自有功能时：
