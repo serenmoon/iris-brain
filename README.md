@@ -20,7 +20,7 @@
 | --- | --- |
 | 本仓库 | [serenmoon/iris-brain](https://github.com/serenmoon/iris-brain)，**独立演进**，非官方、非上游维护 |
 | 血统来源 | [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory)，作者 **Leafiber**（代码来源，已不再同步） |
-| 当前版本 | **`2.00`**（脱离上游后的起点版本，与 `1.x` 不完全兼容） |
+| 当前版本 | **`2.00`**（脱离上游后的起点版本，**与 `1.20` 数据完全兼容**：无运行时改动、`_conf_schema.json` 未变、插件标识名未变，可直接覆盖升级） |
 | 版本规则 | 功能更新 `+0.1`，缺陷修复 `+0.0.1`，重构/不兼容 `+1`；详见 [FORK.md](./FORK.md#五版本规则) |
 | 版权与许可 | 原始代码版权归原作者 **Leafiber** 所有；沿用 **AGPL-3.0**，本仓库自有部分同样以 AGPL-3.0 发布 |
 | 与上游的关系 | **派生但已脱离**：保留血缘与署名，停止 rebase 同步，独立定义产品方向；详见 [FORK.md](./FORK.md) |

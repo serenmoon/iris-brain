@@ -13,7 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **仓库迁移与定位确立**：仓库迁移至 `serenmoon/iris-brain`，自本版本起**与上游 `leafliber/astrbot_plugin_iris_memory` 脱离，独立演进**。代码血统与 AGPL-3.0 署名义务保留，但不再 rebase 同步上游。详见重写后的 `FORK.md`。
 - **定位明确为「大脑」**：新增 `BRAIN.md`，定义能力归属（记忆 / 人格 / 推断 / 知识）、分层约束与宿主边界。宿主 AstrBot 提供身体（IM 接入），本仓库负责认知。
-- 版本号 `1.20 → 2.00`（重构、不兼容变更，按 `FORK.md` 版本规则进位）。
+- 版本号 `1.20 → 2.00`（架构与定位变更，按 `FORK.md` 版本规则进位）。
+
+### Compatibility
+
+- **与 `1.20` 数据完全兼容，可原地升级。** 本版本不含任何运行时逻辑改动（唯一的 `.py` 变更是守卫测试里的仓库地址常量），`_conf_schema.json` 未改动，插件标识名 `astrbot_plugin_iris_memory` 保持不变——因此数据目录仍为 `data/plugin_data/astrbot_plugin_iris_memory/`，全部既有数据（L1/L2/L3、画像、学习、人格演化、dream 游标、隐藏配置）无需迁移，升级后直接可用。
 
 ### Added
 
