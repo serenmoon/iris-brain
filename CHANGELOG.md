@@ -7,17 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
-## [2.00] - 2026-12-08
+## [1.0.0] - 2026-12-08
+
+**本仓库首个正式发布版。**
 
 ### Changed
 
 - **仓库迁移与定位确立**：仓库迁移至 `serenmoon/iris-brain`，自本版本起**与上游 `leafliber/astrbot_plugin_iris_memory` 脱离，独立演进**。代码血统与 AGPL-3.0 署名义务保留，但不再 rebase 同步上游。详见重写后的 `FORK.md`。
 - **定位明确为「大脑」**：新增 `BRAIN.md`，定义能力归属（记忆 / 人格 / 推断 / 知识）、分层约束与宿主边界。宿主 AstrBot 提供身体（IM 接入），本仓库负责认知。
-- 版本号 `1.20 → 2.00`（架构与定位变更，按 `FORK.md` 版本规则进位）。
+- 版本号改为 `1.0.0`，作为独立演进线的首个正式版本。
 
 ### Compatibility
 
-- **与 `1.20` 数据完全兼容，可原地升级。** 本版本不含任何运行时逻辑改动（唯一的 `.py` 变更是守卫测试里的仓库地址常量），`_conf_schema.json` 未改动，插件标识名 `astrbot_plugin_iris_memory` 保持不变——因此数据目录仍为 `data/plugin_data/astrbot_plugin_iris_memory/`，全部既有数据（L1/L2/L3、画像、学习、人格演化、dream 游标、隐藏配置）无需迁移，升级后直接可用。
+- **与 `1.20` 数据完全兼容。** 本版本不含任何运行时逻辑改动（唯一的 `.py` 变更是守卫测试里的仓库地址常量），`_conf_schema.json` 未改动，插件标识名 `astrbot_plugin_iris_memory` 保持不变——因此数据目录仍为 `data/plugin_data/astrbot_plugin_iris_memory/`，全部既有数据（L1/L2/L3、画像、学习、人格演化、dream 游标、隐藏配置）无需迁移。
+
+### ⚠️ Upgrade notice（老用户必读）
+
+- **从 `1.20` 升级必须卸载重装，不能依赖「检查更新」。**
+
+  按 Semver 语义 `1.0.0 < 1.20`，而 AstrBot 只在 `compare_version(local, online) < 0` 时提示更新（`astrbot/core/zip_updater.py:221`、`astrbot/cli/utils/plugin.py:191-198`）。因此已装 `1.20` 的环境在换成 `1.0.0` 后，面板会认为「已是最新」，不再提示后续更新。
+
+  操作步骤（仅一次）：
+
+  1. 面板 → 插件 → Iris Memory → **卸载**（**不要删除**数据目录 `data/plugin_data/astrbot_plugin_iris_memory/`）；
+  2. 重新添加仓库 `https://github.com/serenmoon/iris-brain` 并安装；
+  3. 确认版本显示 `1.0.0`，并核验记忆 / 画像 / 知识图谱数据仍在。
+
+  由于数据格式完全一致，卸载重装**不会丢失数据**——插件会重新读取同一数据目录。此后版本号只增不减，不会再出现此问题。
 
 ### Added
 
