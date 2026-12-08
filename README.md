@@ -3,23 +3,32 @@
 
 [![AstrBot Plugin](https://img.shields.io/badge/AstrBot-Plugin-6f42c1)](https://github.com/AstrBotDevs/AstrBot)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](#许可证与版权)
-[![Fork](https://img.shields.io/badge/fork-leafliber%2Fastrbot__plugin__iris__memory-blue)](https://github.com/leafliber/astrbot_plugin_iris_memory)
+[![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](#许可证与版权)
+[![Derived](https://img.shields.io/badge/derived-leafliber%2Fastrbot__plugin__iris__memory-lightgrey)](https://github.com/leafliber/astrbot_plugin_iris_memory)
 
-> **本仓库是二改（fork）版本，不是官方版本。** 上游项目为 [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory)，原作者 **Leafiber**。原始代码版权归原作者所有，本仓库保留其署名与 AGPL-3.0 许可；本仓库仅在上游之上补充自用修复与功能。
+> **代码血缘来自上游，技术路线不再跟随上游。**
+> 本仓库源自 [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory)
+> （作者 **Leafiber**），自 `2.00` 起**与上游脱离、独立演进**。
+> 原始代码版权归原作者所有，本仓库永久保留其署名与 AGPL-3.0 许可。
 
-## 关于本仓库（二改说明）
+## 关于本仓库
+
+**定位：一套可独立运行的大脑——记忆 + 人格 + 推断 + 知识。**
+详见 [BRAIN.md](./BRAIN.md)。
 
 | 项目 | 说明 |
 | --- | --- |
-| 上游项目 | [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory)，作者 **Leafiber** |
-| 本仓库 | [Bb18273645/astrbot_plugin_iris_memory](https://github.com/Bb18273645/astrbot_plugin_iris_memory)，**二改（fork）**，非官方、非上游维护 |
-| 当前版本 | **`1.20`**（本仓库版本号，对应上游 `v3.3.0` + 本仓库自有提交） |
-| 版本规则 | 功能更新 `+0.1`（`1.00 → 1.10`），缺陷修复 `+0.0.1`（`1.00 → 1.00.1`），只有大版本才进整数位（`2.00`）；详见 [FORK.md](./FORK.md#版本规则) |
-| 版权与许可 | 原始代码版权归原作者 **Leafiber** 所有；沿用上游 **AGPL-3.0** 许可，本仓库二改部分同样以 AGPL-3.0 发布 |
-| 与上游的关系 | 补丁栈模式：`master` 的首个父提交永远是某个上游提交，二改内容是其上的独立提交；上游发版后用 rebase 重放，冲突只出现在自有提交里 |
-| 详细维护方式 | [FORK.md](./FORK.md)：自有功能清单、守卫测试、上游同步与上线流程 |
+| 本仓库 | [serenmoon/iris-brain](https://github.com/serenmoon/iris-brain)，**独立演进**，非官方、非上游维护 |
+| 血统来源 | [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory)，作者 **Leafiber**（代码来源，已不再同步） |
+| 当前版本 | **`2.00`**（脱离上游后的起点版本，与 `1.x` 不完全兼容） |
+| 版本规则 | 功能更新 `+0.1`，缺陷修复 `+0.0.1`，重构/不兼容 `+1`；详见 [FORK.md](./FORK.md#五版本规则) |
+| 版权与许可 | 原始代码版权归原作者 **Leafiber** 所有；沿用 **AGPL-3.0**，本仓库自有部分同样以 AGPL-3.0 发布 |
+| 与上游的关系 | **派生但已脱离**：保留血缘与署名，停止 rebase 同步，独立定义产品方向；详见 [FORK.md](./FORK.md) |
+| 架构边界 | [BRAIN.md](./BRAIN.md)：能力归属、分层约束、推断与知识层的接入方式 |
 
-除本仓库新增的部分外，插件的能力、配置项与数据结构**以上游文档为准**；本仓库不重写上游实现，也不打算取代上游。遇到问题请先对照上游最新版本与 [上游 Issue](https://github.com/leafliber/astrbot_plugin_iris_memory/issues) 确认是否已修复。
+**「独立演进」指技术路线独立，不改变许可证与署名义务。** 移除或替换上游署名、改用非 AGPL 兼容许可，均不符合本仓库约定。
+
+上游的通用实现（记忆、主动回复、人格迭代的能力与配置项）仍可作参考；但本仓库的行为与默认值以自己的文档为准，**遇到差异以本仓库为准**。
 
 ### 本仓库相对上游的改动（摘要）
 
@@ -74,7 +83,7 @@ Iris Memory 用一个插件完成三件彼此关联的事：让机器人长期�
 
 本仓库是二改版本，**不在 AstrBot 插件市场的官方条目里**。安装方式二选一：
 
-1. 在 AstrBot 面板的插件页添加仓库地址 `https://github.com/Bb18273645/astrbot_plugin_iris_memory`，安装后按面板提示重载；
+1. 在 AstrBot 面板的插件页添加仓库地址 `https://github.com/serenmoon/iris-brain`，安装后按面板提示重载；
 2. 或将本仓库克隆到 AstrBot 的 `data/plugins/` 目录下，然后重启 AstrBot。
 
 需要官方版本时，请改用上游 [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory) 或插件市场中的官方发布。

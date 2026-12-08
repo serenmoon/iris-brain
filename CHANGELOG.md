@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [2.00] - 2026-12-08
+
+### Changed
+
+- **仓库迁移与定位确立**：仓库迁移至 `serenmoon/iris-brain`，自本版本起**与上游 `leafliber/astrbot_plugin_iris_memory` 脱离，独立演进**。代码血统与 AGPL-3.0 署名义务保留，但不再 rebase 同步上游。详见重写后的 `FORK.md`。
+- **定位明确为「大脑」**：新增 `BRAIN.md`，定义能力归属（记忆 / 人格 / 推断 / 知识）、分层约束与宿主边界。宿主 AstrBot 提供身体（IM 接入），本仓库负责认知。
+- 版本号 `1.20 → 2.00`（重构、不兼容变更，按 `FORK.md` 版本规则进位）。
+
+### Added
+
+- `BRAIN.md`：大脑定位、能力矩阵、架构分层、边界规则，以及推断层与知识层的目标设计。
+- `FORK.md` 重写为「与上游项目的关系」：说明派生但已脱离的现状、脱离原因、仓库结构（`origin` / `legacy`）与差异化范围。
+
+### Notes
+
+- 本版本**不含脚本改动**，仅文档、元数据与仓库归属变更；运行行为与 `1.20` 一致。
+- 后续规划见 `BRAIN.md` 第七节：推断层抽 `InferenceBackend`、知识层接入 AstrBot 原生知识库（`context.kb_manager`）。
+
 ## [1.20] - 2026-11-18
 
 ### Added

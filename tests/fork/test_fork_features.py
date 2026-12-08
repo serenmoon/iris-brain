@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REQUEST_HOOK = "iris_memory/core/llm_request_hook.py"
 RESPONSE_HOOK = "iris_memory/core/llm_response_hook.py"
 METADATA = "metadata.yaml"
-FORK_REPO = "github.com/Bb18273645/astrbot_plugin_iris_memory"
+FORK_REPO = "github.com/serenmoon/iris-brain"
 
 
 def _read(relative_path: str) -> str:
