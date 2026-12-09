@@ -196,11 +196,16 @@ iris_memory/llm/
 
 ---
 
-## 五、知识层（接入宿主原生能力）
+## 五、知识层（已接入）
+
+> **状态**：`1.3.0` 已实施，代码在 `iris_memory/kb/`。本节保留决策理由与缺陷分析。
 
 ### 决定
 
 **不重复造知识库**。AstrBot 原生知识库已具备完整能力，直接复用。
+
+理由：原生 KB 已有完整链路（dense FAISS + sparse BM25 → RRF 融合 → rerank），
+重复实现只会增加维护面，且必然比宿主做得差。大脑的职责是「问」与「用」，不是「存」。
 
 ### 宿主提供了什么
 
@@ -210,36 +215,72 @@ iris_memory/llm/
 | 方法 | 用途 |
 | --- | --- |
 | `create_kb` / `list_kbs` / `get_kb` / `get_kb_by_name` | 知识库生命周期 |
-| `update_kb` / `delete_kb` | 维护 |
 | **`retrieve(query, kb_names, top_k_fusion=20, top_m_final=5, locale=None)`** | **检索（核心）** |
 | `upload_from_url` | 文档导入 |
 
-底层检索链：dense(FAISS) + sparse(BM25) → RRF 融合 → rerank。
+`retrieve` 的三种返回形态（**都必须区分**）：
 
-### 当前状态
+| 返回 | 含义 |
+| --- | --- |
+| `None` | 检索跑通但无命中 |
+| `{}` | 一个可用的 kb_id 都没有 |
+| `{"context_text", "results": [...]}` | 正常结果 |
 
-**本仓库对原生知识库的使用为 0 处。** 这是一个尚未接线的现成能力。
+且**全部请求库不可用时抛 `ValueError`**（`kb_mgr.py:305-307`）。
 
-### 目标
+### 实施结构
 
 ```
 iris_memory/kb/
-├── source.py           # KnowledgeSource 协议：
-│                       #   async search(query, scope, top_k) -> list[Evidence]
-└── astrbot_kb.py       # 调 context.kb_manager.retrieve，并加失败探针
+├── source.py       KnowledgeSource 协议 + Evidence + SearchOutcome（零宿主依赖）
+├── astrbot_kb.py   AstrBotKnowledgeSource —— 唯一接触 context.kb_manager 的地方
+└── component.py    KnowledgeComponent —— 配置、检索、格式化、健康统计
 ```
 
-### 必须处理的两个宿主缺陷
+### 两个宿主缺陷与对应的探针
 
-接入时必须在大脑侧自行兜底，**不能只信宿主返回值**：
+| 宿主缺陷 | 位置 | 本实现的探针 |
+| --- | --- | --- |
+| 初始化异常被吞，KB 静默不可用 | `kb_mgr.initialize` 吞全部异常 | 先逐个 `get_kb_by_name` 检查 `init_error`，坏库记入 `broken` |
+| 单库稠密检索异常被吞后继续，静默丢库 | `retrieval/manager.py:_dense_retrieve` | 比较健康库数与结果中出现的库数，缺口记入 `partial_sources` |
+| 全部库不可用时抛 `ValueError` | `kb_mgr.retrieve` | 捕获后转成空结果，`failed=True` |
+| `None` 与 `{}` 语义不同 | `kb_mgr.retrieve` | 分别识别：`None`→「无命中」，`{}`→「无可用库」 |
 
-1. **`kb_mgr.initialize` 吞掉全部异常**（`kb_mgr.py:39-59`）
-   → 初始化失败时上层无感知，KB 静默不可用。
-2. **`_dense_retrieve` 吞掉单库异常**（`retrieval/manager.py:481-486`）
-   → 多库场景**静默丢库**，只返回剩余结果。
+### 三个健康维度刻意分开
 
-**探针要求**：记录 `retrieve` 是否返回 `None`、结果是否为空、请求库数与实际命中库数是否一致。
-对一个以记忆为核心的系统，「安静地少一块知识」是最坏的一类失败——必须让它可见。
+因为它们的确信度不同——混成一个 `degraded` 会既不准确又误导：
+
+| 维度 | 含义 | 置信度 |
+| --- | --- | --- |
+| `degraded` | 源缺失 / 源损坏 / 检索调用失败 | **确定**丢了东西 |
+| `partial_sources` | 健康库没返回结果 | **无法区分**「本来没有」与「被静默丢弃」 |
+| `coverage_incomplete` | 以上任一成立 | 「这份知识可能不全」 |
+
+注入时按 `coverage_incomplete` 加免责说明，而不是按 `degraded`：
+疑似丢库同样需要告诉模型「可能不全」，但**不该冒充已知故障**。
+
+### 注入位置
+
+`<iris:kb>` 段排在 **L3 之后、learning 之前**：
+
+```
+情绪 → L1 → 画像 → L2 → L3 → 外部知识 → learning
+```
+
+这个顺序表达优先级递减：**自己的记忆比别人的文档更贴近对话**，而 learning 是表达风格而非事实内容。
+
+### 预算处理
+
+外部知识**参与**预算裁剪（片段可能较长），但采用「有内容才占份额 + 按总和归一化」：
+
+- 未启用知识层或本轮无命中 → 各段比例与原先**完全一致**，不给既有用户带来行为变化；
+- 有内容时按比例归一化，自动从其它段匀出份额。
+
+### 明确不做
+
+- 不自建向量库、不做 embedding——复用宿主已有能力；
+- 不缓存检索结果——知识更新后缓存会造成事实错误；
+- 不做跨群隔离——宿主 KB 不按群划分，硬加隔离是假设计。
 
 ---
 
@@ -265,7 +306,7 @@ iris_memory/kb/
 | 记忆 | 已完整，零宿主依赖 | — |
 | 人格 | 已完整，发布流程有哈希校验与原子事务 | `update_persona` 仍是 getattr 探测 |
 | 推断 | **已自治**：`InferenceBackend` 协议 + `backends/astrbot.py` | 尚无直连模型的后端实现（可按需新增） |
-| 知识 | 未接入 | **需建 `KnowledgeSource` + 失败探针**（下一项待办） |
+| 知识 | **已接入**：`KnowledgeSource` 协议 + 三探针 + 预算归一 | 无 |
 | 会话表征 | 靠 `unified_msg_origin` 字符串 | 需提成 `SessionRef` 值对象 |
 | 出口 | 只能经宿主回复 | 若要多身体，需 `OutputSink`（**暂不做**） |
 | 情绪 | **已完整**：双驱模型 + 衰减 + 潜意识分析 | 无 |

@@ -377,6 +377,46 @@
       }
     }
   },
+  "kb": {
+    "type": "object",
+    "description": "知识层",
+    "hint": "接入 AstrBot 原生知识库，把文档检索结果作为外部知识注入。知识不属自有记忆，可随时关闭",
+    "items": {
+      "enable": {
+        "type": "bool",
+        "default": false,
+        "description": "启用知识层",
+        "hint": "从 AstrBot 知识库检索相关片段并注入上下文。需先在 AstrBot 中创建知识库并上传文档"
+      },
+      "sources": {
+        "type": "list",
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "description": "检索哪些知识库",
+        "hint": "填写 AstrBot 中已创建的知识库名称（可多个）。留空则本功能不生效"
+      },
+      "top_k": {
+        "type": "int",
+        "default": 5,
+        "description": "注入片段数",
+        "hint": "每次最多注入多少条检索结果，越大越占上下文"
+      },
+      "top_k_fusion": {
+        "type": "int",
+        "default": 20,
+        "description": "融合候选数",
+        "hint": "dense 与 sparse 两路召回后进入融合的候选数量，影响召回广度"
+      },
+      "note_degraded": {
+        "type": "bool",
+        "default": true,
+        "description": "降级时注明覆盖缺口",
+        "hint": "当部分知识库缺失或不可用时，在注入文本里说明「内容可能不完整」，避免模型把没检索到当成不存在"
+      }
+    }
+  },
   "scheduled_tasks": {
     "type": "object",
     "description": "梦境任务",

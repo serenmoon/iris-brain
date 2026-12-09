@@ -145,6 +145,13 @@ def create_components(context: "Context", star: "Star") -> Tuple[Component, ...]
         components.append(EmotionComponent(context))
         logger.debug("已添加 EmotionComponent 组件")
 
+    # 阶段9.6: 知识层（借用宿主原生 KB，自带失败探针）
+    if config.get("kb.enable"):
+        from ..kb import KnowledgeComponent
+
+        components.append(KnowledgeComponent(context))
+        logger.debug("已添加 KnowledgeComponent 组件")
+
     # 阶段10: 图片限额管理器
     if config.get("l1_buffer.image_parsing.enable"):
         from ..image import (

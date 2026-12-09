@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [1.3.0] - 2026-12-09
+
+**知识层：接入宿主原生知识库，并让「少了一块」可见。**
+
+### Added
+
+- **`KnowledgeSource` 协议**（`iris_memory/kb/source.py`）：零宿主依赖，定义 `search(query, top_k, scope) -> SearchOutcome`；配套 `Evidence` 与 `SearchOutcome`。
+- **`AstrBotKnowledgeSource`**（`iris_memory/kb/astrbot_kb.py`）：本仓库**唯一**接触 `context.kb_manager` 的文件，封装 `retrieve` 的三种返回形态（`None` 无命中 / `{}` 无可用库 / 正常结果）与 `ValueError`。
+- **`KnowledgeComponent`**（`iris_memory/kb/component.py`）：配置读取、检索、注入格式化、健康统计。
+- 配置项 `kb.*`：`enable` / `sources` / `top_k` / `top_k_fusion` / `note_degraded`。
+
+### 三探针（对应宿主两处静默失败）
+
+| 宿主缺陷 | 探针 |
+| --- | --- |
+| `kb_mgr.initialize` 吞全部异常 → KB 静默不可用 | 逐个 `get_kb_by_name` 检查 `init_error`，坏库记入 `broken` |
+| `_dense_retrieve` 吞单库异常后继续 → 静默丢库 | 比较健康库数与结果中出现的库数，缺口记入 `partial_sources` |
+| 全部库不可用时抛 `ValueError` | 捕获后 `failed=True`，不向上抛 |
+| `None` 与 `{}` 语义不同 | 分别识别为「无命中」与「无可用库」 |
+
+健康状态分三个维度，因为它们的确信度不同：`degraded`（确定丢了）、
+`partial_sources`（无法区分「本来没有」与「被静默丢弃」）、
+`coverage_incomplete`（任一成立）。注入按 `coverage_incomplete` 加免责说明，
+**不把疑似丢库冒充成已知故障**。
+
+### Changed
+
+- 注入顺序变为：情绪 → L1 → 画像 → L2 → L3 → **外部知识** → learning。
+  外部知识排在 L3 之后，因为自己的记忆比别人的文档更贴近对话。
+- 外部知识**参与**预算裁剪，但采用「有内容才占份额 + 按总和归一化」：
+  未启用或本轮无命中时，各段比例与原先完全一致，不给既有用户带来行为变化。
+
+### Docs
+
+- `BRAIN.md` 第五节由「接入宿主原生能力」改为「已接入」，记录三探针与三维健康模型。
+- `README.md` 脑区图新增外部知识输入层，并补「外部知识（知识库）」一节说明记忆与知识的区别。
+
+### Verified
+
+- 11 个场景的假 `kb_manager` 测试全部符合预期：正常命中 / 名字写错 / 初始化失败 / 全部不可用 / 无命中 / 空返回 / 静默丢库 / 检索超时 / 未配置 / 无 kb_manager / 字段缺失容错。
+- 注入格式化验证：正常不加免责、部分无命中与损坏加免责、检索失败返回空串不注入垃圾、`note_degraded=false` 可关闭。
+- 守卫测试增至 **35 项**（新增 6 项知识层断言）。
+- 全部新增与改动文件编译通过；`_conf_schema.json` JSON 合法、diff 无重排。
+
+### Compatibility
+
+- **与 `1.0.0` / `1.1.0` / `1.2.0` / `1.20` 数据完全兼容**：新增独立模块，不改既有存储与 schema 结构（仅新增 `kb` 配置段）。
+- `kb.enable` **默认关闭**，升级后行为与 `1.2.0` 完全一致。
+- 版本号 `1.2.0 → 1.3.0`（功能更新，次版本 +0.1）。
+
 ## [1.2.0] - 2026-12-09
 
 **推断层自治：大脑不再依赖宿主的 Provider 内部接口。**

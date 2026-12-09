@@ -224,6 +224,7 @@ async def preprocess_llm_request(
         "l2": {},
         "l3": {},
         "learning": {},
+        "kb": {},
     }
 
     image_started = time.perf_counter()
@@ -294,6 +295,16 @@ async def preprocess_llm_request(
             "",
         )
     )
+    kb_task = asyncio.create_task(
+        _run_stage(
+            "kb",
+            inject_meta["kb"],
+            _collect_kb_context(
+                event, component_manager, user_message, meta=inject_meta["kb"]
+            ),
+            "",
+        )
+    )
 
     async def collect_l3_after_l2() -> str:
         _l2_text, l2_results = await l2_task
@@ -311,16 +322,24 @@ async def preprocess_llm_request(
         )
 
     l3_task = asyncio.create_task(collect_l3_after_l2())
-    l1_text, profile_text, emotion_text, l2_pair, l3_text, learning_text, image_text = (
-        await asyncio.gather(
-            l1_task,
-            profile_task,
-            emotion_task,
-            l2_task,
-            l3_task,
-            learning_task,
-            image_context_task,
-        )
+    (
+        l1_text,
+        profile_text,
+        emotion_text,
+        l2_pair,
+        l3_text,
+        learning_text,
+        kb_text,
+        image_text,
+    ) = await asyncio.gather(
+        l1_task,
+        profile_task,
+        emotion_task,
+        l2_task,
+        l3_task,
+        learning_task,
+        kb_task,
+        image_context_task,
     )
     l2_text, _l2_results = l2_pair
     total_duration_ms = _elapsed_ms(preprocess_started)
@@ -331,20 +350,27 @@ async def preprocess_llm_request(
 
     # 情绪不参与预算裁剪：它是固定格式的有界文本（约 200 字），
     # 且是解释其余上下文的背景，被截断会比缺一段记忆更伤。
-    l1_text, profile_text, l2_text, l3_text, learning_text, budget_meta = (
-        _apply_request_budget(
-            req,
-            l1_text,
-            profile_text,
-            l2_text,
-            l3_text,
-            learning_text,
-        )
+    (
+        l1_text,
+        profile_text,
+        l2_text,
+        l3_text,
+        learning_text,
+        kb_text,
+        budget_meta,
+    ) = _apply_request_budget(
+        req,
+        l1_text,
+        profile_text,
+        l2_text,
+        l3_text,
+        learning_text,
+        kb_text,
     )
     inject_meta["budget"] = budget_meta
 
     combined = _inject_to_extra_user_content_parts(
-        req, l1_text, profile_text, l2_text, l3_text, learning_text, emotion_text
+        req, l1_text, profile_text, l2_text, l3_text, learning_text, emotion_text, kb_text
     )
 
     _record_injection_log(
@@ -360,6 +386,7 @@ async def preprocess_llm_request(
         user_message=user_message,
         total_duration_ms=total_duration_ms,
         emotion_text=emotion_text,
+        kb_text=kb_text,
     )
 
     _log_final_context(req)
@@ -519,6 +546,7 @@ def _record_injection_log(
     user_message: str,
     total_duration_ms: float,
     emotion_text: str = "",
+    kb_text: str = "",
 ) -> None:
     """写入统一运行日志（injection 类型），失败不影响主流程"""
     try:
@@ -541,6 +569,7 @@ def _record_injection_log(
             "profile": {"chars": len(profile_text), "injected": bool(profile_text), **meta.get("profile", {})},
             "l2_memory": {"chars": len(l2_text), "injected": bool(l2_text), **meta.get("l2", {})},
             "l3_kg": {"chars": len(l3_text), "injected": bool(l3_text), **meta.get("l3", {})},
+            "kb": {"chars": len(kb_text), "injected": bool(kb_text), **meta.get("kb", {})},
             "learning": {"chars": len(learning_text), "injected": bool(learning_text), **meta.get("learning", {})},
         }
         injected_count = sum(1 for s in sections.values() if s["injected"])
@@ -592,17 +621,20 @@ def _inject_to_extra_user_content_parts(
     l3_text: str,
     learning_text: str = "",
     emotion_text: str = "",
+    kb_text: str = "",
 ) -> str:
     """将所有动态内容注入到 req.extra_user_content_parts
 
-    所有内容（L1/画像/L2/L3/learning/情绪）均为每轮变化的动态上下文，通过
+    所有内容（L1/画像/L2/L3/learning/情绪/知识）均为每轮变化的动态上下文，通过
     extra_user_content_parts 注入，避免修改 system_prompt 导致
     提示词缓存失效。
 
-    注入顺序：情绪 → L1 上下文 → 画像 → L2 记忆 → L3 知识图谱 → learning
+    注入顺序：情绪 → L1 → 画像 → L2 → L3 → 外部知识 → learning
 
-    情绪放在最前面是有意的：它是**当下心境**，属于解释后续内容的背景，
-    而不是与记忆并列的事实条目。
+    这个顺序表达的是**优先级递减**：
+    - 情绪最前，它是解释后续内容的背景；
+    - 内部记忆（L1/L2/L3）优先于外部知识——自己的记忆比文档更贴近对话；
+    - learning 最后，它是表达风格而非事实内容。
 
     Args:
         req: LLM 提供者请求对象
@@ -612,6 +644,7 @@ def _inject_to_extra_user_content_parts(
         l3_text: 知识图谱文本
         learning_text: 学习上下文文本（表达风格/暗语/对话样例）
         emotion_text: 当前情绪状态文本（双驱模型输出）
+        kb_text: 外部知识文本（宿主知识库检索结果）
 
     Returns:
         实际注入的合并文本，无内容注入时返回空字符串
@@ -622,6 +655,7 @@ def _inject_to_extra_user_content_parts(
         ("profile", profile_text),
         ("l2_memory", l2_text),
         ("l3_kg", l3_text),
+        ("kb", kb_text),
         ("learning", learning_text),
     ]
 
@@ -661,13 +695,18 @@ def _apply_request_budget(
     l2_text: str,
     l3_text: str,
     learning_text: str,
-) -> tuple[str, str, str, str, str, dict]:
+    kb_text: str = "",
+) -> tuple[str, str, str, str, str, str, dict]:
     """Cap the current prompt and all dynamic sections to a shared budget.
 
     Before this guard only L2 respected ``token_budget_max_tokens``. L1,
     profile, L3 and learning could each grow independently, causing long
     requests to exceed the provider context window even though every section
     looked bounded on its own.
+
+    外接知识（``kb_text``）只在有内容时才进入分配：没有内容时各段比例与
+    原先完全一致，避免给未启用知识层的用户带来行为变化；有内容时按比例
+    归一化，自动从其它段匀出份额。
     """
     from ..config import get_config
     from ..utils import count_tokens, truncate_text_tokens
@@ -685,6 +724,7 @@ def _apply_request_budget(
             l2_text,
             l3_text,
             learning_text,
+            kb_text,
             {"budget_tokens": 0, "truncated_sections": []},
         )
 
@@ -703,13 +743,25 @@ def _apply_request_budget(
     # Recent conversation is the most valuable section for short-term
     # continuity. The remaining budgets protect long-term context from
     # crowding out the current turn while keeping total injection bounded.
-    allocations = (
+    allocations = [
         ("l1", l1_text, 0.50, True),
         ("l2", l2_text, 0.25, False),
         ("profile", profile_text, 0.10, False),
         ("l3", l3_text, 0.10, False),
         ("learning", learning_text, 0.05, False),
-    )
+    ]
+    # 只有真的有外部知识时才占份额；无内容时比例保持原样（总和 1.00）。
+    if kb_text:
+        allocations.append(("kb", kb_text, 0.05, False))
+
+    total_ratio = sum(item[2] for item in allocations)
+    if total_ratio > 1.0:
+        # 有新增段时按比例归一，避免各段预算之和超过总预算
+        allocations = [
+            (name, content, ratio / total_ratio, tail)
+            for name, content, ratio, tail in allocations
+        ]
+
     truncated_sections: list[str] = []
     capped_sections: dict[str, int] = {}
     for name, content, ratio, preserve_tail in allocations:
@@ -733,6 +785,8 @@ def _apply_request_budget(
                 profile_text = clipped
             elif name == "l3":
                 l3_text = clipped
+            elif name == "kb":
+                kb_text = clipped
             else:
                 learning_text = clipped
             section_tokens = count_tokens(clipped)
@@ -745,6 +799,7 @@ def _apply_request_budget(
         l2_text,
         l3_text,
         learning_text,
+        kb_text,
         {
             "budget_tokens": total_budget,
             "prompt_tokens_before": count_tokens(prompt)
@@ -1367,6 +1422,75 @@ async def _collect_emotion_context(
             meta["self_state"] = snapshot.description.get("self_state", "")
 
     return snapshot.text
+
+
+async def _collect_kb_context(
+    event: "AstrMessageEvent",
+    component_manager: "ComponentManager",
+    user_message: str,
+    meta: Optional[dict] = None,
+) -> str:
+    """收集外部知识文本（宿主知识库检索结果）。
+
+    与 L2/L3 的区别：L2 是「我记住的事」，L3 是「我建立的关联」，
+    而这里是**外部参考资料**——别人写的文档，不是大脑自己的经验。
+
+    知识不可用是常态，本函数**绝不抛错**；降级信息会写进注入文本，
+    避免模型把「没检索到」当成「不存在」。
+
+    Args:
+        event: AstrBot 消息事件对象
+        component_manager: 组件管理器实例
+        user_message: 用于检索的查询文本
+        meta: 可选的运行日志元信息字典
+
+    Returns:
+        格式化的知识文本，不可用或无命中时返回空字符串
+    """
+    from ..config import get_config
+
+    config = get_config()
+    if not config.get("kb.enable"):
+        if meta is not None:
+            meta["skipped"] = "disabled"
+        return ""
+
+    knowledge = component_manager.get_available_component("knowledge")
+    if not knowledge:
+        if meta is not None:
+            meta["skipped"] = "component_unavailable"
+        return ""
+
+    if not (user_message or "").strip():
+        if meta is not None:
+            meta["skipped"] = "empty_query"
+        return ""
+
+    try:
+        adapter = None
+        try:
+            from ..platform import get_adapter
+
+            adapter = get_adapter(event)
+        except Exception:
+            adapter = None
+        scope = ""
+        if adapter is not None:
+            try:
+                scope = adapter.get_group_id(event) or ""
+            except Exception:
+                scope = ""
+
+        outcome = await knowledge.search(user_message, top_k=None)
+        if meta is not None:
+            meta.update(outcome.to_dict())
+        return knowledge.format_for_injection(outcome)
+    except Exception as exc:
+        # 知识层的任何异常都不该影响对话
+        logger.warning(f"知识检索失败（已降级）：{exc}")
+        if meta is not None:
+            meta["error"] = str(exc)
+        return ""
 
 
 async def _rewrite_query_for_retrieval(

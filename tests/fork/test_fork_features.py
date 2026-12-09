@@ -316,3 +316,97 @@ def test_llm_manager_accepts_custom_backend():
         "LLMManager.__init__ 没有 backend 注入参数"
     )
     assert "_require_backend" in manager, "缺少后端就绪检查"
+
+
+# ======================================================================
+# 知识层（1.3.0）
+#
+# 知识不属自有记忆，是外部参考资料。这里的断言守两件事：
+# 一是「接进来了」（组件注册 + 注入链路），二是「坏了能看见」（探针）。
+# 后者尤其重要——宿主 KB 有两处静默失败，没有探针就会安静地少一块知识。
+# ======================================================================
+
+
+def test_kb_module_exists():
+    """知识模块的四个部件必须在位。"""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "iris_memory" / "kb"
+    for name in ("__init__.py", "source.py", "astrbot_kb.py", "component.py"):
+        assert (root / name).is_file(), f"知识模块缺少 {name}"
+
+
+def test_kb_component_is_registered():
+    """组件必须被 create_components 注册。"""
+    lifecycle = _read("iris_memory/core/lifecycle.py")
+    assert "KnowledgeComponent" in lifecycle, "知识组件没有在 lifecycle 中被引用"
+    assert 'config.get("kb.enable")' in lifecycle, (
+        "知识组件注册没有按 kb.enable 守卫"
+    )
+
+
+def test_kb_injection_is_wired():
+    """知识必须进入注入链路，且排在 L3 之后、learning 之前。"""
+    hook = _read("iris_memory/core/llm_request_hook.py")
+    assert "async def _collect_kb_context(" in hook, "知识收集函数被删除了"
+    preprocess = _function_body(hook, "async def preprocess_llm_request(")
+    assert "_collect_kb_context(" in preprocess, "知识收集没有接入请求预处理"
+
+    inject = _function_body(hook, "def _inject_to_extra_user_content_parts(")
+    assert '("kb", kb_text)' in inject, "注入函数缺少 kb 段"
+    # 内部记忆优先于外部知识
+    assert inject.index('("l3_kg"') < inject.index('("kb"'), (
+        "外部知识应排在 L3 之后：自己的记忆比文档更贴近对话"
+    )
+    assert inject.index('("kb"') < inject.index('("learning"'), (
+        "外部知识应排在 learning 之前"
+    )
+
+
+def test_kb_probes_are_present():
+    """三个探针必须都在，否则知识坏了无从发现。
+
+    - 名字解析探针：区分「找不到」与「存在但坏」；
+    - 返回形态探针：区分 None（无命中）与 {}（无可用库）；
+    - 覆盖面探针：健康库无命中记入 partial_sources。
+    """
+    impl = _read("iris_memory/kb/astrbot_kb.py")
+    assert "get_kb_by_name" in impl, "缺少名字解析探针"
+    assert "init_error" in impl, "没有检查 KB 的初始化错误"
+    assert "outcome.missing" in impl, "没有记录缺失的知识源"
+    assert "outcome.broken" in impl, "没有记录损坏的知识源"
+    assert "partial_sources" in impl, "没有记录覆盖面缺口"
+    assert "failed = True" in impl, "检索异常没有标记 failed"
+
+    src = _read("iris_memory/kb/source.py")
+    assert "def degraded(" in src, "SearchOutcome 缺少 degraded"
+    assert "def coverage_incomplete(" in src, "SearchOutcome 缺少 coverage_incomplete"
+    assert "partial_sources" in src, "SearchOutcome 缺少 partial_sources 字段"
+
+
+def test_kb_never_raises():
+    """知识检索绝不能把异常抛给对话主链。"""
+    impl = _read("iris_memory/kb/astrbot_kb.py")
+    # 宿主的三类异常都要在内部消化
+    assert "except ValueError" in impl, "没有捕获宿主的 ValueError"
+    assert impl.count("except Exception") >= 2, (
+        "捕获点不足：解析、检索、格式化都应各自兜底"
+    )
+    # 格式化层不能抛
+    comp = _read("iris_memory/kb/component.py")
+    assert "if not outcome.usable:" in comp, (
+        "format_for_injection 没有在无证据时提前返回空串"
+    )
+
+
+def test_kb_is_budgeted():
+    """外部知识必须参与预算裁剪，且无内容时不影响既有分配。"""
+    hook = _read("iris_memory/core/llm_request_hook.py")
+    budget = _function_body(hook, "def _apply_request_budget(")
+    assert '("kb", kb_text' in budget, "知识段没有进入预算分配"
+    assert "total_ratio > 1.0" in budget, (
+        "缺少比例归一化：新增段后各段预算之和会超过总预算"
+    )
+    assert "if kb_text:" in budget, (
+        "知识段应仅在非空时加入，否则会稀释其它段的预算"
+    )
