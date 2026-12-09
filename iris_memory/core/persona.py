@@ -17,6 +17,7 @@ Iris Chat Memory - Persona 解析器
 from typing import TYPE_CHECKING, Optional
 
 from ..core import Component, get_logger
+from ..session import event_umo
 
 if TYPE_CHECKING:
     from astrbot.api.event import AstrMessageEvent
@@ -131,7 +132,7 @@ class PersonaResolver(Component):
         if conv_mgr is None:
             return ""
         try:
-            umo = getattr(event, "unified_msg_origin", None)
+            umo = event_umo(event)
             if not umo:
                 return ""
             cid = await conv_mgr.get_curr_conversation_id(umo)

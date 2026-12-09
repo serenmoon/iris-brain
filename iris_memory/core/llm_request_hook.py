@@ -554,12 +554,20 @@ def _record_injection_log(
 
         group_id = ""
         session_id = ""
+        session_meta: dict = {}
         try:
             from ..platform import get_adapter
 
             adapter = get_adapter(event)
-            group_id = adapter.get_group_id(event) or ""
-            session_id = adapter.get_session_id(event) or ""
+            # 经 SessionRef 一次取全：平台、会话类型、群号、会话键
+            ref = adapter.get_session_ref(event)
+            group_id = ref.group_id or ""
+            session_id = ref.key or ""
+            session_meta = {
+                "platform": ref.platform,
+                "session_kind": ref.kind.value,
+                "scope": ref.scope_label,
+            }
         except Exception:
             pass
 
@@ -594,17 +602,20 @@ def _record_injection_log(
             total_chars=len(combined),
             sections=sections,
             image=image_meta,
+            **session_meta,
             stage_timings_ms={
                 stage: round(float(meta.get(stage, {}).get("duration_ms", 0.0)), 2)
                 for stage in (
-                "image",
-                "image_context",
-                "l1",
-                "profile",
-                "l2",
-                "l3",
-                "learning",
-            )
+                    "image",
+                    "image_context",
+                    "emotion",
+                    "l1",
+                    "profile",
+                    "l2",
+                    "l3",
+                    "kb",
+                    "learning",
+                )
             },
             total_duration_ms=round(total_duration_ms, 2),
             content=combined,

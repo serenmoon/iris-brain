@@ -47,11 +47,13 @@ Iris Chat Memory - 平台接口统一管理模块
 
 # 导出公共 API
 from ..platform.base import (
+    PRIVATE_SESSION_PREFIX,
     ForwardMessage,
     PlatformAdapter,
     ReplyInfo,
     UnsupportedPlatformError,
 )
+from ..session import SessionKind, SessionRef
 from ..platform.cron import CronAdapter
 from ..platform.factory import (
     get_adapter,
@@ -71,6 +73,10 @@ __all__ = [
     "ReplyInfo",
     "ForwardMessage",
     "UnsupportedPlatformError",
+    # 会话身份
+    "SessionRef",
+    "SessionKind",
+    "PRIVATE_SESSION_PREFIX",
     # 平台适配器
     "OneBot11Adapter",
     "QQOfficialAdapter",

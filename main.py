@@ -93,8 +93,8 @@ from .iris_memory.proactive.state import StateManager
 from .iris_memory.proactive.stats import StatsCollector
 from .iris_memory.proactive.tickets import DecisionTicketRegistry
 from .iris_memory.proactive.time_hint import resolve_datetime_reminder
-from .iris_memory.platform.base import PRIVATE_SESSION_PREFIX
 from .iris_memory.proactive.tools import ToolContext
+from .iris_memory.session import event_umo
 from .iris_memory.extras import ErrorFriendlyProcessor, MarkdownStripper
 
 logger = get_logger("main")
@@ -562,15 +562,19 @@ class IrisMemoryPlugin(Star):
 
         主动回复引擎内部只把该键当作不透明字符串使用，真正发送时再通过
         ``_group_umo`` 映射到 unified_msg_origin，因此私聊无需改动引擎。
+
+        **统一经 ``SessionRef`` 解析**（即平台适配器口径），保证主动回复状态、
+        L1 缓冲、L2/L3 用的是同一个键。此前这里直接用 ``event.get_sender_id()``，
+        而 Telegram 适配器的 ``get_user_id`` 会应用身份别名映射，
+        对配置过 ``identity.user_id_aliases`` 的用户两者会得到不同的私聊键。
         """
-        group_id = event.get_group_id()
-        if group_id:
-            return group_id
-        if event.is_private_chat():
-            sender_id = event.get_sender_id()
-            if sender_id:
-                return f"{PRIVATE_SESSION_PREFIX}{sender_id}"
-        return None
+        try:
+            from .iris_memory.platform import get_adapter
+
+            ref = get_adapter(event).get_session_ref(event)
+        except Exception:
+            return None
+        return ref.key or None
 
     def _get_session_key(self, event) -> str | None:
         """管理命令用：取不到会话键时提示用户。"""
@@ -730,7 +734,7 @@ class IrisMemoryPlugin(Star):
             await self._state.save_dirty(self._kv_save)
 
         # 缓存会话标识与自身 ID，供主动发起通路使用
-        umo = getattr(event, "unified_msg_origin", "")
+        umo = event_umo(event)
         if umo and self._group_umo.get(group_id) != umo:
             self._group_umo[group_id] = umo
             self._umo_dirty = True

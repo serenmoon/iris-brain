@@ -17,6 +17,7 @@ from typing import Optional, TYPE_CHECKING
 
 from ..core import get_logger
 from ..platform import get_adapter
+from ..session import PRIVATE_SESSION_PREFIX, SessionRef
 from ..utils.input_sanitizer import is_injection_attempt
 from .storage import PersonaEvolutionStorage
 
@@ -254,6 +255,14 @@ class PersonaCollector:
         语料表用 group_id 作为「会话」维度（过滤、分桶、去重都依赖它），
         私聊没有群号，因此使用不会与真实群号冲突的 ``private:`` 前缀键。
 
+        **格式刻意与 L1 的 ``private:<user_id>`` 不同**：这里用 umo 而非
+        user_id，因为它同时带出平台——语料是按「具体会话」分桶的，
+        平台信息不能丢。已落盘的语料都记着这个格式，因此不改成
+        ``SessionRef.key``。
+
+        改经 ``SessionRef`` 解析，是为了不再有第二处 ``getattr(event,
+        "unified_msg_origin")`` 的临时取值。
+
         Args:
             event: 消息事件
             platform: 平台名（可能为空）
@@ -262,10 +271,13 @@ class PersonaCollector:
         Returns:
             私聊会话键，优先用 unified_msg_origin，取不到时按平台+用户拼接
         """
-        umo = getattr(event, "unified_msg_origin", "")
-        if isinstance(umo, str) and umo.strip():
-            return f"private:{umo.strip()}"
-        return f"private:{platform or 'unknown'}:{user_id}"
+        ref = SessionRef.from_event(get_adapter(event), event)
+        if ref.umo:
+            return f"{PRIVATE_SESSION_PREFIX}{ref.umo}"
+        return (
+            f"{PRIVATE_SESSION_PREFIX}{ref.platform or platform or 'unknown'}:"
+            f"{ref.user_id or user_id}"
+        )
 
     # ------------------------------------------------------------------
     # 内部：过滤与清洗

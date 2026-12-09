@@ -502,3 +502,186 @@ def test_brain_panel_exposes_health_not_just_counts():
     assert "partial_sources" in view, "面板没有展示「无结果的知识源」"
     assert "broken" in view, "面板没有展示「初始化失败的知识源」"
     assert "missing" in view, "面板没有展示「配置了但找不到的知识源」"
+
+
+# ======================================================================
+# 会话身份 SessionRef（1.5.0）
+#
+# 会话键已经落盘（L2 metadata.group_id、L1 发件箱、图像记忆 session_id），
+# 所以这组断言有一条铁律：SessionRef.key 必须与旧的 get_session_id 逐字节
+# 相同。其余断言守住「格式只有一处权威」与「不再各写一遍 getattr」。
+# ======================================================================
+
+
+def _load_session_module():
+    """把 iris_memory/session.py 作为独立模块加载。
+
+    它刻意零包内依赖（不 import core/platform），因此可以在没有 AstrBot
+    运行时的环境下直接加载并做真实行为测试。
+    """
+    import importlib.util
+
+    path = ROOT / "iris_memory" / "session.py"
+    spec = importlib.util.spec_from_file_location("iris_session_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_session_module_is_host_free():
+    """session.py 不得依赖包内模块，否则 platform 导入它会形成循环。"""
+    source = _read("iris_memory/session.py")
+    for line in source.splitlines():
+        bare = line.strip()
+        assert not bare.startswith("from .."), f"session.py 不应有包内相对导入：{bare}"
+        assert not bare.startswith("from .core"), f"session.py 不应依赖 core：{bare}"
+        assert "import astrbot" not in bare, f"session.py 不应依赖宿主：{bare}"
+
+
+def test_session_key_matches_legacy_get_session_id():
+    """SessionRef.key 必须与旧的 get_session_id 逐字节一致。
+
+    这是数据兼容的底线：会话键已经写进 L2 metadata、L1 发件箱与图像记忆。
+    """
+    module = _load_session_module()
+    SessionRef = module.SessionRef
+
+    class FakeAdapter:
+        """按旧 base.get_session_id 的实现作为对照。"""
+
+        def __init__(self, group_id="", user_id="", platform="telegram"):
+            self._group_id = group_id
+            self._user_id = user_id
+            self._platform = platform
+
+        def get_group_id(self, event):
+            return self._group_id
+
+        def get_user_id(self, event):
+            return self._user_id
+
+        def get_platform_name(self, event):
+            return self._platform
+
+        def get_session_id(self, event):
+            # 旧实现的等价复刻
+            if self._group_id:
+                return self._group_id
+            return f"private:{self._user_id}" if self._user_id else ""
+
+    class FakeEvent:
+        def __init__(self, umo=""):
+            self.unified_msg_origin = umo
+
+    cases = [
+        ("群聊", FakeAdapter("987654321", "123"), FakeEvent("telegram:GroupMessage:987654321")),
+        ("私聊", FakeAdapter("", "123"), FakeEvent("telegram:FriendMessage:123")),
+        ("两者皆空", FakeAdapter("", ""), FakeEvent("")),
+        ("只有群号", FakeAdapter("555", ""), FakeEvent("")),
+    ]
+    for label, adapter, event in cases:
+        ref = SessionRef.from_event(adapter, event)
+        assert ref.key == adapter.get_session_id(event), (
+            f"{label}：SessionRef.key 与 get_session_id 不一致"
+            f"（{ref.key!r} != {adapter.get_session_id(event)!r}）"
+        )
+
+
+def test_session_ref_parses_umo():
+    """from_umo 必须按宿主的 platform:type:session 格式解析。"""
+    module = _load_session_module()
+    SessionRef = module.SessionRef
+    SessionKind = module.SessionKind
+
+    group = SessionRef.from_umo("telegram:GroupMessage:987654321")
+    assert group.kind is SessionKind.GROUP
+    assert group.group_id == "987654321"
+    assert group.key == "987654321"
+
+    private = SessionRef.from_umo("telegram:FriendMessage:123")
+    assert private.kind is SessionKind.PRIVATE
+    assert private.user_id == "123"
+    assert private.key == "private:123"
+
+    # session_id 自身可含冒号（宿主用 split(":", 2)）
+    colon = SessionRef.from_umo("telegram:FriendMessage:12:34")
+    assert colon.key == "private:12:34"
+
+    # 非法格式不得抛异常
+    assert SessionRef.from_umo("bad-format").key == ""
+    assert SessionRef.from_umo("").key == ""
+
+
+def test_session_ref_prefers_legacy_key_over_platform_key():
+    """platform_key 存在但不得成为默认键（默认键必须保持历史格式）。"""
+    module = _load_session_module()
+    SessionRef = module.SessionRef
+
+    ref = SessionRef(platform="telegram", kind=module.SessionKind.PRIVATE, user_id="123")
+    assert ref.key == "private:123", "默认键不是历史格式"
+    assert ref.platform_key() == "telegram:private:123", "平台限定键未生效"
+
+    other = SessionRef(platform="qq_official", kind=module.SessionKind.PRIVATE, user_id="123")
+    assert ref.key == other.key, "默认键应保留历史碰撞（数据兼容），不在本次修"
+    assert ref.platform_key() != other.platform_key(), "平台限定键应能区分跨平台同 ID"
+
+
+def test_session_format_has_single_source():
+    """私聊前缀与 umo 取值都必须只有一处权威定义。"""
+    # 前缀常量只在 session.py 定义
+    base = _read("iris_memory/platform/base.py")
+    assert 'PRIVATE_SESSION_PREFIX = "private:"' not in base, (
+        "platform/base.py 又自己定义了私聊前缀，格式出现第二处权威"
+    )
+    assert "from ..session import" in base, "platform/base.py 没有复用 session 的常量"
+
+    # get_session_id 必须委托给 SessionRef
+    assert "get_session_ref(event).key" in base, (
+        "get_session_id 没有委托给 SessionRef，格式可能再次分叉"
+    )
+
+    # 不再有各写一遍的 umo 取值（session.py 是唯一权威，本身除外）
+    offenders = []
+    for path in (ROOT / "iris_memory").rglob("*.py"):
+        if path.name == "session.py":
+            continue
+        text = path.read_text(encoding="utf-8-sig", errors="ignore")
+        if 'getattr(event, "unified_msg_origin"' in text:
+            offenders.append(str(path.relative_to(ROOT)))
+    assert not offenders, f"仍有模块自行取 umo：{offenders}"
+
+
+def _method_body(source: str, marker: str) -> str:
+    """返回类方法从 marker 到下一个同级 ``def`` / ``@`` 之间的源码。
+
+    ``_function_body`` 只适用于顶层函数；方法之后紧跟的是缩进 4 空格的
+    ``def``，用它会把后续方法一起吞进来，导致断言误判。
+    """
+    start = source.index(marker)
+    rest = source[start + len(marker):]
+    endings = [
+        index
+        for index in (rest.find("\n    def "), rest.find("\n    @"), rest.find("\n\nclass "))
+        if index != -1
+    ]
+    return rest[: min(endings)] if endings else rest
+
+
+def test_session_ref_is_wired_into_business_layers():
+    """会话键的派生必须经 SessionRef，不得再各写一份判断逻辑。"""
+    main_src = _read("main.py")
+    assert "get_session_ref(event)" in main_src, (
+        "main.py 的 _resolve_session_key 没有改用 SessionRef"
+    )
+    body = _method_body(main_src, "def _resolve_session_key(event) -> str | None:")
+    assert "sender_id = event.get_sender_id()" not in body, (
+        "主动回复的会话键仍在用原始 sender_id（会绕过身份别名映射）"
+    )
+    assert "PRIVATE_SESSION_PREFIX" not in body, (
+        "主动回复的会话键仍在自行拼接私聊前缀"
+    )
+
+    collector = _read("iris_memory/persona_evolution/collector.py")
+    assert "SessionRef.from_event(" in collector, (
+        "语料采集器的私聊键没有改用 SessionRef"
+    )

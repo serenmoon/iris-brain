@@ -13,6 +13,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ..session import PRIVATE_SESSION_PREFIX, SessionRef
+
 if TYPE_CHECKING:
     from astrbot.api.event import AstrMessageEvent
     from ..image.models import ImageInfo
@@ -78,7 +80,10 @@ class ForwardMessage:
 # 私聊会话键前缀：私聊事件没有群 ID，按会话隔离的组件（如 L1 缓冲）
 # 使用 f"{PRIVATE_SESSION_PREFIX}{user_id}" 作为会话键，
 # 避免所有私聊用户混入同一个空字符串队列。
-PRIVATE_SESSION_PREFIX = "private:"
+#
+# 常量定义在 iris_memory/session.py（SessionRef 是格式的唯一权威），
+# 这里导入并再导出，保持既有 `from .platform.base import PRIVATE_SESSION_PREFIX`
+# 的调用点不受影响。
 
 
 class UnsupportedPlatformError(Exception):
@@ -351,11 +356,35 @@ class PlatformAdapter(ABC):
         """
         pass
 
+    def get_session_ref(self, event: "AstrMessageEvent") -> SessionRef:
+        """获取会话身份值对象（推荐使用）。
+
+        与 ``get_session_id`` 相比，它同时带出平台、会话类型、群号与
+        发送者，调用方不必再从三处分别取。``get_session_id`` 已成为它的
+        薄封装，两者结果保证一致。
+
+        Args:
+            event: AstrBot 消息事件对象 (AstrMessageEvent)
+
+        Returns:
+            SessionRef；标识全不可得时 ``ref.is_empty`` 为 True。
+
+        Examples:
+            >>> ref = adapter.get_session_ref(event)
+            >>> ref.key            # "987654321" 或 "private:123456789"
+            >>> ref.kind           # SessionKind.GROUP / PRIVATE
+            >>> ref.scope_label    # "群987654321" / "私聊"
+        """
+        return SessionRef.from_event(self, event)
+
     def get_session_id(self, event: "AstrMessageEvent") -> str:
         """获取会话 ID（用于按会话隔离的组件，如 L1 缓冲）
 
         群聊返回群号；私聊返回 f"private:{user_id}"，确保每个私聊用户
         拥有独立的会话键，不会与其他私聊用户混入同一个队列。
+
+        实现已委托给 ``SessionRef.key``，因此格式只有一处权威定义。
+        新代码建议直接用 ``get_session_ref()``，需要更多上下文时不必再取三次。
 
         Args:
             event: AstrBot 消息事件对象 (AstrMessageEvent)
@@ -367,17 +396,7 @@ class PlatformAdapter(ABC):
             >>> session_id = adapter.get_session_id(event)
             >>> print(session_id)  # "987654321" 或 "private:123456789"
         """
-        try:
-            group_id = self.get_group_id(event)
-        except AttributeError:
-            group_id = ""
-        if group_id:
-            return group_id
-        try:
-            user_id = self.get_user_id(event)
-        except AttributeError:
-            return ""
-        return f"{PRIVATE_SESSION_PREFIX}{user_id}" if user_id else ""
+        return self.get_session_ref(event).key
 
     def get_mentioned_users(self, event: "AstrMessageEvent") -> list[tuple[str, str]]:
         """获取消息中 @提及的用户列表

@@ -21,6 +21,8 @@ L1/L2/L3 记忆系统控制，避免内置对话历史与插件记忆系统冲�
 
 from typing import TYPE_CHECKING
 
+from ..session import event_umo
+
 from ..core import get_logger
 
 if TYPE_CHECKING:
@@ -111,7 +113,7 @@ async def handle_agent_done(
         logger.debug("对话管理器不可用，跳过对话清理")
         return
 
-    umo = event.unified_msg_origin
+    umo = event_umo(event)
     if not umo:
         logger.debug("无法获取 unified_msg_origin，跳过对话清理")
         return

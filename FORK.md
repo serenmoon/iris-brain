@@ -91,13 +91,14 @@ git remote set-url --push legacy DISABLED   # 防止误推到存档仓库
 | `1.2.0` | **推断层自治**：新增 `InferenceBackend` 协议与 `backends/astrbot.py`，`llm/manager.py` 不再依赖宿主 Provider 内部接口 |
 | `1.3.0` | **知识层**：新增 `iris_memory/kb/`，接入宿主原生知识库并带三探针（缺失 / 损坏 / 静默丢库） |
 | `1.4.0` | **大脑状态面板**：Dashboard 新增「大脑状态」页，可视化情绪中枢、知识层健康与推断后端 |
+| `1.5.0` | **会话身份统一**：新增 `SessionRef` 值对象与 `event_umo()`，会话键格式收敛到单一权威 |
 
 > **⚠️ 老用户必须卸载重装，不能依赖「检查更新」**
 >
-> 按 Semver 语义 `1.x.0 < 1.20`（`x < 20` 时恒成立），当前 `1.4.0` 仍小于 `1.20`。
+> 按 Semver 语义 `1.x.0 < 1.20`（`x < 20` 时恒成立），当前 `1.5.0` 仍小于 `1.20`。
 > AstrBot 的更新判定逻辑是 `compare_version(local, online) < 0` 才提示更新
 > （`astrbot/core/zip_updater.py:221`、`astrbot/cli/utils/plugin.py:191-198`），
-> 因此**已安装 `1.20` 的环境升级到 `1.4.0` 后，面板会认为「已是最新」，不再提示后续更新**。
+> 因此**已安装 `1.20` 的环境升级到 `1.5.0` 后，面板会认为「已是最新」，不再提示后续更新**。
 >
 > 迁移方式（仅一次）：
 > 1. 面板 → 插件 → Iris Memory → 卸载（**数据目录 `data/plugin_data/astrbot_plugin_iris_memory/` 不要删**）；

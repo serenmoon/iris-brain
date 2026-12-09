@@ -160,6 +160,35 @@
 **除「重置情绪」外全部只读**。情绪是行为的一部分，随意编辑会让调试结果失去意义；
 但它也需要一个复位手段——当极端历史事件把数值推歪时，管理员应当能拉回来。
 
+#### 会话身份：`SessionRef`
+
+「这是哪个会话」在系统里曾以三种互不相同的格式流传：
+
+| 形式 | 来源 | 例 |
+| --- | --- | --- |
+| `adapter.get_session_id(event)` | `platform/base.py` | `987654321` / `private:123` |
+| `event.unified_msg_origin` | 宿主 | `telegram:FriendMessage:123` |
+| 各自拼字符串 | `main.py` / `persona_evolution` | `private:{umo}` |
+
+调用方必须**记住**哪个函数在什么场景返回什么，签名上也看不出
+「这个字符串是宿主键还是内部键」。`1.5.0` 用 `iris_memory/session.py` 的
+`SessionRef` 收敛这件事：
+
+- `key`：内部会话键，**与历史 `get_session_id` 逐字节一致**（群号 / `private:<user_id>`）；
+- `umo`：宿主 `unified_msg_origin`；
+- `platform_key()`：带平台前缀的键，可区分跨平台同 ID——**但不是默认值**；
+- `event_umo(event)`：读取宿主 umo 的唯一入口。
+
+**为什么 `key` 不换成平台限定版**：这个键已经落盘——L2 的 `metadata.group_id`、
+L1 发件箱的 `group_id` 列、图像记忆的 `session_id` 都存过它。改格式不是重构，
+是数据迁移。所以跨平台碰撞（Telegram 用户 123 与 QQ 用户 123 共用私聊缓冲）
+**被记录为已知限制而非本次修复**，新代码可用 `platform_key()` 规避。
+
+**顺带修掉一个真实缺陷**：`main.py` 的主动回复会话键原用 `event.get_sender_id()`
+（原始 ID），而 Telegram 适配器的 `get_user_id` 会应用身份别名映射。配置过
+`identity.user_id_aliases` 的用户会出现「主动回复状态」与「L1 缓冲」用不同键
+的情况。改为统一经 `SessionRef` 后两者一致。
+
 ---
 
 ## 四、推断层（已自治）
@@ -312,6 +341,10 @@ iris_memory/kb/
    说明能力边界还没想清；此时**不要**先塞进 `core/`，也不要新开一个顶层目录。
 7. **一个模块可以跨脑区，但不要跨层**。情绪同时属额叶与颞叶（允许），
    但记忆模块不得依赖钩子层（不允许）——跨脑区是职责，跨层是耦合。
+8. **会话身份经 `SessionRef`**。不要在业务模块里自行拼
+   `private:` 前缀或 `getattr(event, "unified_msg_origin")`：
+   会话键已落盘，格式只能有一处权威定义。宿主 API 需要原始 umo 时用
+   `event_umo(event)` 取值，但不要用它做会话键。
 
 ---
 
@@ -323,7 +356,7 @@ iris_memory/kb/
 | 人格 | 已完整，发布流程有哈希校验与原子事务 | `update_persona` 仍是 getattr 探测 |
 | 推断 | **已自治**：`InferenceBackend` 协议 + `backends/astrbot.py` | 尚无直连模型的后端实现（可按需新增） |
 | 知识 | **已接入**：`KnowledgeSource` 协议 + 三探针 + 预算归一 | 无 |
-| 会话表征 | 靠 `unified_msg_origin` 字符串 | 需提成 `SessionRef` 值对象 |
+| 会话表征 | **已统一**：`SessionRef` 值对象 + `event_umo()` 单一取值入口 | 跨平台 ID 碰撞仍保留（历史数据兼容所限，见下） |
 | 出口 | 只能经宿主回复 | 若要多身体，需 `OutputSink`（**暂不做**） |
 | 情绪 | **已完整**：双驱模型 + 衰减 + 潜意识分析 | 无 |
 | 可观测性 | **已完整**：Dashboard「大脑状态」页（情绪 / 知识 / 推断） | 无 |

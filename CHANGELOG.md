@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [1.5.0] - 2026-12-09
+
+**会话身份统一：`SessionRef` 值对象。**
+
+### Added
+
+- **`iris_memory/session.py`**：`SessionRef` 不可变值对象，把「这是哪个会话」的三种表示收敛到一处：
+  - `key`：内部会话键（群号 / `private:<user_id>`），**与历史 `get_session_id` 逐字节一致**；
+  - `umo`：宿主 `unified_msg_origin`；
+  - `platform_key()`：带平台前缀的键，可区分跨平台同 ID；
+  - `scope_label`：人类可读标签（`群987654321` / `私聊`）；
+  - `from_event()` / `from_umo()` 两种构造，解析失败一律降级为空键而不抛异常。
+- **`event_umo(event)`**：读取宿主 umo 的唯一入口，取代散落各处的 `getattr(event, "unified_msg_origin", "")`。
+- **`PlatformAdapter.get_session_ref(event)`**：新代码推荐入口，一次取全平台、会话类型、群号与发送者。
+- 运行日志新增 `platform` / `session_kind` / `scope` 三个字段，并补全 `emotion` / `kb` 的阶段耗时（此前遗漏）。
+
+### Changed
+
+- `PlatformAdapter.get_session_id()` 改为 `get_session_ref(event).key` 的薄封装——会话键格式从此只有一处权威定义。
+- `main.py` 的主动回复会话键改用 `SessionRef`；`persona_evolution/collector.py` 的私聊语料键同样收敛（**保留原格式**，见下）。
+- `PRIVATE_SESSION_PREFIX` 常量移到 `session.py`，`platform/base.py` 导入并再导出，既有调用点不受影响。
+
+### Fixed
+
+- **主动回复与 L1 缓冲可能使用不同会话键**：`main.py` 原用 `event.get_sender_id()`（原始 ID），
+  而 Telegram 适配器的 `get_user_id` 会应用 `identity.user_id_aliases` 映射。
+  配置过别名的用户会因此出现「主动回复状态」与「L1 缓冲」键不一致。现已统一。
+
+### 刻意保留的不一致（记录而非修复）
+
+| 位置 | 格式 | 为什么不动 |
+| --- | --- | --- |
+| L2 / L1 / 图像记忆 | `private:<user_id>` | 已落盘，改格式 = 数据迁移 |
+| 人格语料 `group_id` | `private:<umo>` | 同上；且它需要平台信息，语义本就不同 |
+| 跨平台私聊碰撞 | Telegram 用户 123 与 QQ 用户 123 共用缓冲 | 历史数据无平台信息，切换会让既有数据孤儿化；新代码可用 `platform_key()` |
+
+### Verified
+
+- **真实行为测试**（非文本匹配）：`session.py` 零包内依赖，测试直接加载并验证
+  `SessionRef.key == 旧 get_session_id` 在群聊 / 私聊 / 两者皆空 / 只有群号四种情况下逐字节一致。
+- `from_umo` 解析验证：群聊、私聊、`session_id` 含冒号（`split(":", 2)` 语义）、非法格式、空串均正确降级。
+- `platform_key()` 能区分跨平台同 ID，而默认 `key` 保留历史碰撞（断言明确锁定这一取舍）。
+- 守卫测试增至 **45 项**（新增 6 项会话身份断言）。
+- 全部改动文件编译通过；前端重新构建通过。
+
+### Compatibility
+
+- **与 `1.0.0`–`1.4.0` / `1.20` 数据完全兼容**：会话键格式未变，无存储变更。
+- 版本号 `1.4.0 → 1.5.0`（功能更新，次版本 +0.1）。
+
 ## [1.4.0] - 2026-12-09
 
 **大脑状态面板：情绪、知识健康、推断后端变得可观察。**
