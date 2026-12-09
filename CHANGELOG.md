@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [1.5.1] - 2026-12-09
+
+**品牌更名：插件对外叫「大脑」。**
+
+### Changed
+
+- `metadata.yaml` 的 `display_name` 由 `Iris Memory 智能陪伴` 改为 **大脑**；面板、插件市场与页面标题统一显示「大脑」。
+- 插件图标 `logo.png` 换为大脑图标（霓虹线条、紫→青渐变、圆形透明底、无水印）。
+- 新增 `views` 声明（`name: iris` / `title: 大脑`），使插件页面标题不再是目录名 `iris`。页面发现仍按目录进行，声明只提供标题与描述。
+- Dashboard 侧边栏品牌名与图标改为「大脑」/ `mdi-brain`；页面 `<title>` 改为 `大脑 - AstrBot`。
+- 运行日志中的插件名字样（已加载 / 初始化失败 / 已卸载）同步改为「大脑」。
+- README 标题与正文中的旧名同步更新。
+
+### 刻意不变
+
+| 项 | 值 | 原因 |
+| --- | --- | --- |
+| 插件标识符 `name` | `astrbot_plugin_iris_memory` | 决定数据目录 `data/plugin_data/<name>/`，改名会让既有数据变孤儿 |
+| 仓库地址 | `serenmoon/iris-brain` | 已发布的安装来源 |
+| 页面目录 | `pages/iris/` | 与 `views.name` 一致，改目录需同步调整声明 |
+| `CHANGELOG` 历史条目 | 保留旧名 | 历史记录不应改写 |
+
+### Verified
+
+- 守卫测试增至 **47 项**（新增 2 项：展示名/标识符分离断言、图标与前端品牌一致性断言）。
+- 前端重新构建通过：产物 `index.html` 标题为「大脑 - AstrBot」，`iris.js` 含新品牌且无 `Iris Memory` 残留。
+- `logo.png` 校验为合法 PNG（640×640，圆形透明遮罩，无生成水印）。
+
+### Compatibility
+
+- **与 `1.0.0`–`1.5.0` / `1.20` 数据完全兼容**：标识符与数据目录均未变，仅展示层变化。
+- 版本号 `1.5.0 → 1.5.1`（修订位，无功能变化）。
+
 ## [1.5.0] - 2026-12-09
 
 **会话身份统一：`SessionRef` 值对象。**

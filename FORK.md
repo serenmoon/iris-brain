@@ -92,16 +92,17 @@ git remote set-url --push legacy DISABLED   # 防止误推到存档仓库
 | `1.3.0` | **知识层**：新增 `iris_memory/kb/`，接入宿主原生知识库并带三探针（缺失 / 损坏 / 静默丢库） |
 | `1.4.0` | **大脑状态面板**：Dashboard 新增「大脑状态」页，可视化情绪中枢、知识层健康与推断后端 |
 | `1.5.0` | **会话身份统一**：新增 `SessionRef` 值对象与 `event_umo()`，会话键格式收敛到单一权威 |
+| `1.5.1` | **品牌更名**：展示名改为「大脑」，图标改为大脑图标；插件标识符与数据目录不变 |
 
 > **⚠️ 老用户必须卸载重装，不能依赖「检查更新」**
 >
-> 按 Semver 语义 `1.x.0 < 1.20`（`x < 20` 时恒成立），当前 `1.5.0` 仍小于 `1.20`。
+> 按 Semver 语义 `1.x.0 < 1.20`（`x < 20` 时恒成立），当前 `1.5.1` 仍小于 `1.20`。
 > AstrBot 的更新判定逻辑是 `compare_version(local, online) < 0` 才提示更新
 > （`astrbot/core/zip_updater.py:221`、`astrbot/cli/utils/plugin.py:191-198`），
-> 因此**已安装 `1.20` 的环境升级到 `1.5.0` 后，面板会认为「已是最新」，不再提示后续更新**。
+> 因此**已安装 `1.20` 的环境升级到 `1.5.1` 后，面板会认为「已是最新」，不再提示后续更新**。
 >
 > 迁移方式（仅一次）：
-> 1. 面板 → 插件 → Iris Memory → 卸载（**数据目录 `data/plugin_data/astrbot_plugin_iris_memory/` 不要删**）；
+> 1. 面板 → 插件 → 大脑 → 卸载（**数据目录 `data/plugin_data/astrbot_plugin_iris_memory/` 不要删**）；
 > 2. 重新添加仓库 `https://github.com/serenmoon/iris-brain` 安装；
 > 3. 确认版本显示为当前最新版，并检查记忆/画像/知识图谱数据仍在。
 >
@@ -111,7 +112,7 @@ git remote set-url --push legacy DISABLED   # 防止误推到存档仓库
 ## 六、升级与发布
 
 1. 推送 `master` 到 `origin`；
-2. 打开 AstrBot 面板 → 插件 → Iris Memory → 更多 → 重新安装；
+2. 打开 AstrBot 面板 → 插件 → 大脑 → 更多 → 重新安装；
 3. 提示「未检测到新版本」时选择「强制更新」，它会从 `origin` 重新克隆并重载；
 4. 更新日志应出现新的 `[Unreleased]` 内容；确认插件重载、调度任务注册正常。
 

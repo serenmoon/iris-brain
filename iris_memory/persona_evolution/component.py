@@ -11,7 +11,7 @@ storage / collector / service，向钩子与调度器暴露统一调用面：
 
 persona_evolution.db 的全部写操作共用组件级 asyncio.Lock 保证单写者；
 LLM 调用一律在该锁外 await（learning 模式）。
-初始化失败置 _init_error 降级，不影响 Iris Memory 其他功能。
+初始化失败置 _init_error 降级，不影响其他功能。
 """
 
 import asyncio

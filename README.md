@@ -1,5 +1,8 @@
-# Iris Memory - 三合一智能陪伴
+# 大脑 - 三合一智能陪伴
 > 面向 AstrBot 的轻量化三合一智能陪伴插件：记忆、主动回复、人格自学习迭代。
+>
+> 面板与插件市场显示名为 **大脑**；插件标识符仍为 `astrbot_plugin_iris_memory`，
+> 仓库仍为 `serenmoon/iris-brain`——标识符决定数据目录，改名会丢数据，因此刻意不动。
 
 [![AstrBot Plugin](https://img.shields.io/badge/AstrBot-Plugin-6f42c1)](https://github.com/AstrBotDevs/AstrBot)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](#许可证与版权)
@@ -20,7 +23,7 @@
 | --- | --- |
 | 本仓库 | [serenmoon/iris-brain](https://github.com/serenmoon/iris-brain)，**独立演进**，非官方、非上游维护 |
 | 血统来源 | [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory)，作者 **Leafiber**（代码来源，已不再同步） |
-| 当前版本 | **`1.5.0`**（会话身份统一；与 `1.20` 数据完全兼容，插件标识名未变） |
+| 当前版本 | **`1.5.1`**（品牌更名「大脑」；与 `1.20` 数据完全兼容，插件标识名未变） |
 | 版本规则 | 功能更新 `+0.1`，缺陷修复 `+0.0.1`，重构/不兼容 `+1`；详见 [FORK.md](./FORK.md#五版本规则) |
 | 版权与许可 | 原始代码版权归原作者 **Leafiber** 所有；沿用 **AGPL-3.0**，本仓库自有部分同样以 AGPL-3.0 发布 |
 | 与上游的关系 | **派生但已脱离**：保留血缘与署名，停止 rebase 同步，独立定义产品方向；详见 [FORK.md](./FORK.md) |
@@ -43,7 +46,7 @@
 
 ---
 
-Iris Memory 用一个插件完成三件彼此关联的事：让机器人长期记住用户和群聊、在合适的时机自然参与对话，并从真实交流中安全地迭代指定 Persona。所有核心数据默认落在本地，昂贵模型调用前都有本地门控、增量判断或批处理。
+大脑用一个插件完成三件彼此关联的事：让机器人长期记住用户和群聊、在合适的时机自然参与对话，并从真实交流中安全地迭代指定 Persona。所有核心数据默认落在本地，昂贵模型调用前都有本地门控、增量判断或批处理。
 
 ## 核心能力
 
@@ -199,7 +202,7 @@ Iris Memory 用一个插件完成三件彼此关联的事：让机器人长期�
 ### 3. 开启人格自学习迭代
 
 1. 开启 `persona_evolution.enable`，配置分析/生成 Provider 和审查 Provider。
-2. 在 AstrBot Dashboard 的 Iris Memory 页面创建人格迭代任务。
+2. 在 AstrBot Dashboard 的「大脑」页面创建人格迭代任务。
 3. 指定目标 Persona、学习群和学习用户；内置 `default` Persona 需要先克隆。
 4. 审阅生成的 Revision，批准后发布；需要时可从任意已应用版本非破坏性回滚。
 
@@ -350,7 +353,7 @@ SignalGate 会先根据消息信号、冷却和静音时段进行本地判断。
 
 ## Dashboard
 
-插件复用 AstrBot Dashboard 的鉴权与页面托管。在 Iris Memory 页面可以管理：
+插件复用 AstrBot Dashboard 的鉴权与页面托管。在「大脑」页面可以管理：
 
 - L1、L2、L3 和画像
 - 主动回复开关、统计和高级参数
@@ -394,7 +397,7 @@ SignalGate 会先根据消息信号、冷却和静音时段进行本地判断。
 
 ### 记忆没有注入，或者机器人用第三人称复述自己
 
-确认 `provider_ltm_settings.group_message_max_cnt = 0`，然后重启 AstrBot。内置上下文与 Iris Memory 同时注入会造成重复信息。
+确认 `provider_ltm_settings.group_message_max_cnt = 0`，然后重启 AstrBot。内置上下文与「大脑」同时注入会造成重复信息。
 
 ### L2 没有检索结果
 

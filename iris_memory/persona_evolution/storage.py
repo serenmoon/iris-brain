@@ -264,7 +264,7 @@ class PersonaEvolutionStorage:
         - 迁移前备份数据库文件（persona_evolution.backup_v{N}.db）；
         - 每个迁移在同一事务内执行并更新 user_version；
         - 失败回滚并抛出，由组件捕获后置 _init_error 降级，
-          不影响 Iris Memory 其他功能。
+          不影响其他功能。
         """
         current = self.get_schema_version()
         if current >= SCHEMA_VERSION:

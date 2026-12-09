@@ -123,7 +123,7 @@ def main() -> int:
             if pushed.returncode != 0:
                 stop(f"推送 {refspec} 失败：\n{pushed.stderr.strip()}")
         print(
-            "已推送。接下来在 AstrBot 面板：插件 -> Iris Memory -> 更多 -> 重新安装 -> 强制更新。"
+            "已推送。接下来在 AstrBot 面板：插件 -> 大脑 -> 更多 -> 重新安装 -> 强制更新。"
         )
     else:
         print("\n同步完成（未推送）。确认无误后执行：")

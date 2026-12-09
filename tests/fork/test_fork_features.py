@@ -685,3 +685,37 @@ def test_session_ref_is_wired_into_business_layers():
     assert "SessionRef.from_event(" in collector, (
         "语料采集器的私聊键没有改用 SessionRef"
     )
+
+
+# ======================================================================
+# 品牌（1.5.1）
+#
+# 插件对外叫「大脑」，但**标识名不能改**——name 决定数据目录，
+# 改了会让 data/plugin_data/astrbot_plugin_iris_memory/ 变成孤儿。
+# 这两件事容易被一起改错，所以各钉一条断言。
+# ======================================================================
+
+
+def test_brand_is_brain_but_identifier_is_frozen():
+    """展示名是「大脑」，识别名必须保持 astrbot_plugin_iris_memory。"""
+    metadata = _read(METADATA)
+    assert "astrbot_plugin_iris_memory" in metadata, "插件识别名被改动，会导致数据目录孤儿化"
+    match = re.search(r"^display_name:\s*(.+?)\s*(?:#.*)?$", metadata, re.MULTILINE)
+    assert match, "metadata.yaml 缺少 display_name"
+    assert match.group(1).strip() == "大脑", (
+        f"展示名应为「大脑」，实际为「{match.group(1).strip()}」"
+    )
+
+
+def test_brain_logo_and_ui_brand():
+    """图标与前端品牌文案必须同步为大脑。"""
+    logo = ROOT / "logo.png"
+    assert logo.is_file(), "缺少插件图标 logo.png"
+    assert logo.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", "logo.png 不是合法 PNG"
+
+    app = _read("iris_memory/web/frontend/src/App.vue")
+    assert 'title="大脑"' in app, "侧边栏品牌名没有改为「大脑」"
+    assert "mdi-brain" in app, "侧边栏品牌图标没有改为大脑图标"
+
+    html = _read("iris_memory/web/frontend/index.html")
+    assert "<title>大脑 - AstrBot</title>" in html, "页面标题没有改为「大脑」"

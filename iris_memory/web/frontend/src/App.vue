@@ -2,8 +2,8 @@
   <v-app>
     <v-navigation-drawer v-model="drawer" :rail="rail" permanent>
       <v-list-item
-        prepend-icon="mdi-flower-tulip"
-        title="Iris Memory"
+        prepend-icon="mdi-brain"
+        title="大脑"
         nav
         @click="rail = !rail"
       >
@@ -115,7 +115,7 @@ const navItems = [
 
 const currentTitle = computed(() => {
   const item = navItems.find(i => i.to === route.path)
-  return item?.title || 'Iris Memory'
+  return item?.title || '大脑'
 })
 
 const handleRefresh = () => {

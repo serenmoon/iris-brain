@@ -1,5 +1,5 @@
 """
-Iris Memory - AstrBot 轻量化三合一插件
+大脑 - AstrBot 轻量化三合一插件
 
 v3.0 架构：
 - 记忆侧（源自 Iris Chat Memory 轻量方案）：
@@ -243,10 +243,10 @@ class IrisMemoryPlugin(Star):
 
             self._warn_empty_mention_conflict()
 
-            logger.info("Iris Memory 整合插件已加载（等待异步初始化）")
+            logger.info("大脑插件已加载（等待异步初始化）")
         except Exception:
             logger.error(
-                "Iris Memory 插件初始化失败，真实错误如下（框架可能将其掩盖为 "
+                "大脑插件初始化失败，真实错误如下（框架可能将其掩盖为 "
                 "'missing 1 required positional argument: config'，请以下方堆栈为准）：",
                 exc_info=True,
             )
@@ -446,7 +446,7 @@ class IrisMemoryPlugin(Star):
             except Exception:
                 pass
 
-        logger.info("Iris Memory 整合插件异步初始化完成")
+        logger.info("大脑插件异步初始化完成")
 
     async def terminate(self):
         """插件卸载清理"""
@@ -477,7 +477,7 @@ class IrisMemoryPlugin(Star):
         self._passive_watch_hash.clear()
         # 记忆侧
         await shutdown_components(self.component_manager)
-        logger.info("Iris Memory 整合插件已卸载")
+        logger.info("大脑插件已卸载")
 
     # ========================================================================
     # 主动回复侧：状态保存与互斥
