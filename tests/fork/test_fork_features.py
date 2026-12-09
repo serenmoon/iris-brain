@@ -250,3 +250,13 @@ def test_emotion_uses_direct_generation():
     assert "self._llm.generate(" not in adjuster, (
         "潜意识分析不能用 generate()：会递归触发情绪注入"
     )
+
+
+def test_brain_doc_covers_deep_structures():
+    """脑区映射必须覆盖深部结构，否则「新增能力归哪个脑区」的判据不完整。"""
+    brain = _read("BRAIN.md")
+    for term in ("海马体", "杏仁体", "丘脑", "下丘脑"):
+        assert term in brain, f"BRAIN.md 缺少「{term}」的结构映射"
+    # 四大脑叶也要在
+    for lobe in ("额叶", "顶叶", "颞叶", "枕叶"):
+        assert lobe in brain, f"BRAIN.md 缺少「{lobe}」"

@@ -5,7 +5,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-（暂无）
+### Docs
+
+- `BRAIN.md` 新增「深部结构与边缘系统」映射：**海马体**（`l1_buffer/summarizer` + `outbox` + `dream/consolidation`，L1→L2 转移）、**杏仁体**（`emotion/` 攻击性维度 + `proactive/signals` 本地门控）、**丘脑**（`platform/` 适配器归一 + `core/` 钩子翻译 + `ComponentManager` 整合）、**下丘脑**（`tasks/scheduler` 节律 + `proactive` 静默时段 + `llm` Governor + `image` 配额）。
+- 补充三条由映射导出的判断：海马体解释了为什么 L1 需要可重放的 outbox；杏仁体到额叶的通路解释了 `signals.py` 先本地筛选再上决策层；下丘脑解释了「持续偏离 + 回归设定点」与情绪二次衰减是同一逻辑。
+- 明确列出未映射项：顶叶全部、嗅觉味觉（IM 无此通道）、运动控制（属身体不属大脑）。
+- 守卫测试新增「脑区文档完整性」断言（四叶 + 四深部结构必须在 `BRAIN.md` 中出现），共 25 项。
+- 本轮仅文档与测试变更，**无运行时行为变化**。
 
 ## [1.1.0] - 2026-12-09
 
