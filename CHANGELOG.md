@@ -5,13 +5,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+（暂无）
+
+## [1.2.0] - 2026-12-09
+
+**推断层自治：大脑不再依赖宿主的 Provider 内部接口。**
+
+### Added
+
+- **`InferenceBackend` 协议**（`iris_memory/llm/backend.py`）：零宿主依赖，定义三件事——`default_provider_id()` / `generate_via_host(...)` / `chat(...)`；配套 `InferenceResult` 归一化结果与 `extract_usage()` duck-typing 工具。
+- **`AstrBotInferenceBackend`**（`iris_memory/llm/backends/astrbot.py`）：本仓库**唯一**接触宿主 Provider 的文件，收拢原先散在 `manager.py` 的四处依赖（`llm_generate` / `get_provider_by_id` / `provider_manager.inst_map` / `get_using_provider`）。
+- `LLMManager.__init__` 新增 `backend` 注入参数：传入自定义后端即可脱离宿主；留空时默认构造 AstrBot 后端，向后兼容既有调用。
+
+### Changed
+
+- `llm/manager.py` **移除全部宿主 import 与 `self._context.*` 调用**，改为只依赖 `InferenceBackend`。据此换宿主、换模型供应商、写单测都不必改动业务代码。
+- `_extract_usage` 委托给 `backend.extract_usage`，对「标准 / 缺失 / 部分字段」三种 usage 形态均安全降级。
+
 ### Docs
 
-- `BRAIN.md` 新增「深部结构与边缘系统」映射：**海马体**（`l1_buffer/summarizer` + `outbox` + `dream/consolidation`，L1→L2 转移）、**杏仁体**（`emotion/` 攻击性维度 + `proactive/signals` 本地门控）、**丘脑**（`platform/` 适配器归一 + `core/` 钩子翻译 + `ComponentManager` 整合）、**下丘脑**（`tasks/scheduler` 节律 + `proactive` 静默时段 + `llm` Governor + `image` 配额）。
-- 补充三条由映射导出的判断：海马体解释了为什么 L1 需要可重放的 outbox；杏仁体到额叶的通路解释了 `signals.py` 先本地筛选再上决策层；下丘脑解释了「持续偏离 + 回归设定点」与情绪二次衰减是同一逻辑。
-- 明确列出未映射项：顶叶全部、嗅觉味觉（IM 无此通道）、运动控制（属身体不属大脑）。
-- 守卫测试新增「脑区文档完整性」断言（四叶 + 四深部结构必须在 `BRAIN.md` 中出现），共 25 项。
-- 本轮仅文档与测试变更，**无运行时行为变化**。
+- `BRAIN.md` 第四节由「待自治」改为「已自治」，记录契约—实现结构与验收结果。
+- `BRAIN.md` 新增「深部结构与边缘系统」映射：海马体（`summarizer` + `outbox` + `dream/consolidation`，L1→L2 转移）、杏仁体（`emotion/` 攻击性 + `proactive/signals` 本地门控）、丘脑（`platform/` 归一 + `core/` 翻译 + `ComponentManager`）、下丘脑（`tasks/scheduler` 节律 + 静默时段 + Governor + 配额）。
+- `README.md` 新增「它像一颗大脑」：面向使用者的脑区示意图、各脑区可观察表现、以及「为什么这样拆」。
+- 边界规则新增两条：新增能力先定脑区再定目录；允许跨脑区但不允许跨层。
+
+### Verified
+
+- 假后端可完全替换（`isinstance(fake, InferenceBackend)` 为 True），三方法调用与 token 归一均正确。
+- `extract_usage` 三形态：`(10, 11)` / `(0, 0)` / `(5, 0)`。
+- 守卫测试增至 **29 项**（新增 4 项推断层断言 + 1 项脑区文档完整性）。
+- 全部新增与改动 Python 文件编译通过；`_conf_schema.json` JSON 合法。
+
+### Compatibility
+
+- **与 `1.0.0` / `1.1.0` / `1.20` 数据完全兼容**：本次只重构调用链，不新增存储、不改 schema、`metadata.name` 未变。
+- 版本号 `1.1.0 → 1.2.0`（功能更新，次版本 +0.1）。
 
 ## [1.1.0] - 2026-12-09
 

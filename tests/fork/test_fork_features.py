@@ -260,3 +260,59 @@ def test_brain_doc_covers_deep_structures():
     # 四大脑叶也要在
     for lobe in ("额叶", "顶叶", "颞叶", "枕叶"):
         assert lobe in brain, f"BRAIN.md 缺少「{lobe}」"
+
+
+# ======================================================================
+# 推断层自治（1.2.0）
+#
+# 目标是让 LLMManager 不认识宿主。这几条断言把它钉住：一旦有人为了方便
+# 重新在 manager.py 里直接调 context.*，解耦就破了，而这类回归**不会报错**，
+# 只会在宿主升级时集体失效。
+# ======================================================================
+
+
+def test_inference_backend_contract_exists():
+    """协议与归一化结果必须在位。"""
+    backend = _read("iris_memory/llm/backend.py")
+    assert "class InferenceBackend" in backend, "InferenceBackend 协议被删除了"
+    assert "class InferenceResult" in backend, "InferenceResult 被删除了"
+    assert "def extract_usage(" in backend, "extract_usage 被删除了"
+    # 协议必须自己不依赖宿主（只看真实 import 行，文档里提到不算）
+    for line in backend.splitlines():
+        bare = line.strip()
+        assert not (
+            bare.startswith("from astrbot") or bare.startswith("import astrbot")
+        ), f"backend.py 不应依赖宿主：{bare}"
+
+
+def test_llm_manager_has_no_host_import():
+    """manager.py 不得再直接依赖宿主。
+
+    这是解耦的核心验收项：无 astrbot import、无 self._context 调用。
+    """
+    manager = _read("iris_memory/llm/manager.py")
+    for line in manager.splitlines():
+        bare = line.strip()
+        assert not (
+            bare.startswith("from astrbot") or bare.startswith("import astrbot")
+        ), f"manager.py 又出现了宿主 import，推断层解耦被破坏：{bare}"
+    assert "self._context." not in manager, (
+        "manager.py 又直接调用 self._context.*，应改为经 InferenceBackend"
+    )
+
+
+def test_astrbot_backend_is_isolated():
+    """宿主接触面必须集中在 backends/astrbot.py。"""
+    backend_impl = _read("iris_memory/llm/backends/astrbot.py")
+    assert "class AstrBotInferenceBackend" in backend_impl, "AstrBot 后端实现被删除了"
+    assert "llm_generate(" in backend_impl, "后端没有实现宿主钩子链路径"
+    assert "text_chat(" in backend_impl, "后端没有实现直连 Provider 路径"
+
+
+def test_llm_manager_accepts_custom_backend():
+    """LLMManager 必须允许注入自定义后端，否则无法脱离宿主。"""
+    manager = _read("iris_memory/llm/manager.py")
+    assert "backend: Optional[\"InferenceBackend\"] = None" in manager, (
+        "LLMManager.__init__ 没有 backend 注入参数"
+    )
+    assert "_require_backend" in manager, "缺少后端就绪检查"

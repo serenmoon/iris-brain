@@ -146,11 +146,13 @@
 
 ---
 
-## 四、推断层（待自治）
+## 四、推断层（已自治）
 
-### 现状
+> **状态**：`1.2.0` 已实施。本节保留问题推导与设计理由，实施见 `CHANGELOG.md`。
 
-`llm/manager.py` 有 3 处对宿主的直接依赖：
+### 原来的问题
+
+`llm/manager.py` 曾有 3 处对宿主内部接口的直接依赖：
 
 | 依赖 | 用途 |
 | --- | --- |
@@ -161,27 +163,36 @@
 并 `from astrbot.core.provider.provider import Provider` 直接 import 宿主内部模块
 （`astrbot.core.*`，**非** `astrbot.api.*` 稳定面）。
 
-### 风险
-
-`astrbot.core.provider.provider` 属于宿主**内部实现**，不是承诺稳定的插件 API。
+**风险**：`astrbot.core.provider.provider` 属于宿主**内部实现**，不是承诺稳定的插件 API。
 宿主升级时该路径的类与方法签名可以随时变化，届时
-`dream` / `persona_evolution` / `proactive` 的**全部推理会一起失效**。
+`dream` / `persona_evolution` / `proactive` / `emotion` 的**全部推理会一起失效**。
 
-### 目标
+### 实施后的结构
 
 ```
 iris_memory/llm/
-├── backend.py          # InferenceBackend 协议：
-│                       #   async generate(messages, **opts) -> InferenceResult
-│                       #   async generate_with_images(...)
+├── backend.py          # InferenceBackend 协议 + InferenceResult + extract_usage
+│                       #   零宿主依赖，可单独测试
 ├── backends/
-│   ├── astrbot.py      # 包装宿主 Provider —— 当前唯一实现
-│   └── (future)        # 直连 OpenAI / Anthropic / 本地模型
+│   ├── __init__.py
+│   └── astrbot.py      # 唯一允许接触宿主 Provider 的文件
 └── manager.py          # 只依赖 backend 协议，不认识宿主
 ```
 
-**验收标准**：`manager.py` 中不再出现 `context.` 与 `astrbot` import；
-AstrBot 支持降级为 `backends/astrbot.py` 一个文件。
+模式是**契约—实现**：
+
+- `InferenceBackend`（Protocol）只定义三件事：
+  `default_provider_id()` / `generate_via_host(...)` / `chat(...)`；
+- `AstrBotInferenceBackend` 实现它，把所有对宿主内部的猜测与回退
+  （`get_provider_by_id` → `provider_manager.inst_map`）收在一个文件里；
+- `LLMManager` 通过 `__init__(context, storage, backend=None)` 接受任意实现，
+  留空时才默认构造 AstrBot 后端。
+
+**结果**：`manager.py` 中不再有任何 `astrbot` import，也没有 `self._context.*` 调用。
+换宿主 → 换一个后端；直连模型 API → 新增一个后端；单测 → 传入假后端。业务代码均不动。
+
+**已验证**：用假后端可从外部完全替换（`isinstance(fake, InferenceBackend)` 为 True），
+`extract_usage` 对标准 / 缺失 / 部分字段三种 usage 形态均安全降级。
 
 ---
 
@@ -253,12 +264,12 @@ iris_memory/kb/
 | --- | --- | --- |
 | 记忆 | 已完整，零宿主依赖 | — |
 | 人格 | 已完整，发布流程有哈希校验与原子事务 | `update_persona` 仍是 getattr 探测 |
-| 推断 | 借用宿主 Provider | **需抽 `InferenceBackend`** |
-| 知识 | 未接入 | **需建 `KnowledgeSource` + 失败探针** |
+| 推断 | **已自治**：`InferenceBackend` 协议 + `backends/astrbot.py` | 尚无直连模型的后端实现（可按需新增） |
+| 知识 | 未接入 | **需建 `KnowledgeSource` + 失败探针**（下一项待办） |
 | 会话表征 | 靠 `unified_msg_origin` 字符串 | 需提成 `SessionRef` 值对象 |
 | 出口 | 只能经宿主回复 | 若要多身体，需 `OutputSink`（**暂不做**） |
-| **情绪** | 仅画像里的粗粒度 `emotional_baseline` | **需情绪中枢**（见第八节） |
-| **顶叶（身体意识）** | 无 | 空白，暂不做 |
+| 情绪 | **已完整**：双驱模型 + 衰减 + 潜意识分析 | 无 |
+| 顶叶（身体意识） | 无 | 空白，暂不做 |
 
 ---
 

@@ -7,6 +7,8 @@ Iris Chat Memory - LLM 调用模块
 
 from .caller import LLMCaller
 from .manager import LLMManager
+from .backend import InferenceBackend, InferenceResult, extract_usage
+from .backends import AstrBotInferenceBackend
 from .token_stats import TokenUsage, TokenStatsManager
 from .call_log import CallLog
 from .governor import (
@@ -30,6 +32,11 @@ from ..llm_modules import ALL_LLM_MODULES
 __all__ = [
     # 协议接口
     "LLMCaller",
+    # 推断后端
+    "InferenceBackend",
+    "InferenceResult",
+    "AstrBotInferenceBackend",
+    "extract_usage",
     # 核心组件
     "LLMManager",
     # Token 统计

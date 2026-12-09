@@ -3,12 +3,17 @@ Iris Chat Memory - LLM 调用管理器
 
 提供统一的 LLM 调用入口，支持 Token 统计与调用追踪。
 
+**推断层已解耦**：本模块不 import 任何宿主 Provider 类型，只依赖
+`InferenceBackend` 协议（见 `backend.py`）。真正接触宿主的部分集中在
+`backends/astrbot.py` 一个文件里。因此换宿主、换模型供应商、或做单测替换，
+都不需要改动本文件。
+
 调用方式：
-- generate(): 通过 context.llm_generate() 调用，会触发 AstrBot 的 on_llm_request 钩子链。
-  适用于需要走完整钩子流程的场景。
-- generate_direct(): 直接调用 Provider.text_chat()，绕过所有 on_llm_request 钩子。
-  适用于插件内部调用（图片解析、总结器、画像分析等），避免递归触发钩子和
-  不必要的上下文注入（如 sampling 触发时的图片解析）。
+- generate(): 经后端走宿主钩子链（会触发 on_llm_request）。
+  适用于需要完整钩子流程的框架级请求。
+- generate_direct(): 经后端直连 Provider，绕过所有 on_llm_request 钩子。
+  适用于插件内部调用（图片解析、总结器、画像分析、情绪潜意识等），
+  避免递归触发钩子和不必要的上下文注入。
 """
 
 from typing import Optional, Dict, List, Any, TYPE_CHECKING
@@ -33,9 +38,7 @@ from .policy import CallPriority, coerce_priority
 from .budget import LLMCallBudgetExceeded, current_llm_call_budget
 
 if TYPE_CHECKING:
-    from astrbot.api.star import Context
-    from astrbot.api.provider import LLMResponse
-    from astrbot.core.provider.provider import Provider
+    from .backend import InferenceBackend
 
 logger = get_logger("llm_manager")
 
@@ -56,12 +59,16 @@ class LLMManager(Component):
         _call_logs: 调用日志队列
     """
 
-    def __init__(self, context: "Context", storage: KVStorage):
+    def __init__(self, context: Any = None, storage: Optional[KVStorage] = None,
+                 backend: Optional["InferenceBackend"] = None):
         """初始化管理器
 
         Args:
-            context: AstrBot Context 对象
+            context: AstrBot Context 对象。仅用于构造默认后端；
+                若传入 backend，则可为 None。
             storage: KV 存储适配器（实现 KVStorage 协议的对象）
+            backend: 推断后端。留空时用 `AstrBotInferenceBackend`。
+                传入自定义后端即可让大脑脱离宿主（如直连模型 API）。
         """
         super().__init__()
         self._context = context
@@ -69,6 +76,15 @@ class LLMManager(Component):
         self._token_stats: Optional[TokenStatsManager] = None
         self._call_logs: deque[CallLog] = deque(maxlen=1000)
         self._governor: Optional[LLMCallGovernor] = None
+
+        if backend is not None:
+            self._backend: Optional["InferenceBackend"] = backend
+        elif context is not None:
+            from .backends import AstrBotInferenceBackend
+
+            self._backend = AstrBotInferenceBackend(context)
+        else:
+            self._backend = None
 
     @property
     def name(self) -> str:
@@ -159,16 +175,14 @@ class LLMManager(Component):
         return self._governor
 
     @staticmethod
-    def _extract_usage(llm_resp: "LLMResponse") -> tuple[int, int]:
-        """兼容不同 Provider 的 usage 实现，缺失时按 0 处理。"""
-        usage = getattr(llm_resp, "usage", None)
-        if not usage:
-            return 0, 0
-        input_tokens = int(getattr(usage, "input_other", 0) or 0) + int(
-            getattr(usage, "input_cached", 0) or 0
-        )
-        output_tokens = int(getattr(usage, "output", 0) or 0)
-        return input_tokens, output_tokens
+    def _extract_usage(llm_resp: Any) -> tuple[int, int]:
+        """兼容不同 Provider 的 usage 实现，缺失时按 0 处理。
+
+        委托给 `backend.extract_usage`：duck-typing，不依赖宿主类型。
+        """
+        from .backend import extract_usage
+
+        return extract_usage(llm_resp)
 
     async def generate(
         self,
@@ -227,20 +241,20 @@ class LLMManager(Component):
                 f"LLM 调用开始：module={module}, provider={actual_provider_id}"
             )
 
-            llm_resp: "LLMResponse" = await self._call_with_timeout(
-                self._context.llm_generate(
-                    chat_provider_id=actual_provider_id,
+            result = await self._call_with_timeout(
+                self._require_backend().generate_via_host(
                     prompt=prompt,
                     contexts=contexts or [],
+                    provider_id=actual_provider_id,
                 ),
                 timeout_sec,
             )
 
-            response_text = llm_resp.completion_text or ""
+            response_text = result.text
 
             duration_ms = int((time.time() - start_time) * 1000)
 
-            input_tokens, output_tokens = self._extract_usage(llm_resp)
+            input_tokens, output_tokens = result.input_tokens, result.output_tokens
 
             if self._token_stats:
                 await self._token_stats.record_usage(
@@ -413,12 +427,7 @@ class LLMManager(Component):
                 f"或在 AstrBot 中配置默认 Provider。"
             )
 
-        provider = self._get_provider_instance(actual_provider_id)
-        if not provider:
-            raise RuntimeError(
-                f"Provider 实例不可用：{actual_provider_id}。"
-                f"请检查 AstrBot 中该 Provider 是否已启用。"
-            )
+        backend = self._require_backend()
 
         provider_timeout_sec = self._resolve_call_timeout(timeout)
         queue_timeout_sec = self._resolve_queue_timeout(queue_timeout)
@@ -464,12 +473,13 @@ class LLMManager(Component):
                 provider_timeout_sec, remaining_total
             )
             provider_started_at = time.monotonic()
-            llm_resp: "LLMResponse" = await self._call_with_timeout(
-                provider.text_chat(
+            result = await self._call_with_timeout(
+                backend.chat(
                     prompt=prompt,
                     contexts=contexts or [],
                     system_prompt=system_prompt,
                     image_urls=image_urls,
+                    provider_id=actual_provider_id,
                 ),
                 effective_provider_timeout,
             )
@@ -478,11 +488,11 @@ class LLMManager(Component):
             )
             await self.governor.record_success(actual_provider_id)
 
-            response_text = llm_resp.completion_text or ""
+            response_text = result.text
 
             duration_ms = int((time.time() - start_time) * 1000)
 
-            input_tokens, output_tokens = self._extract_usage(llm_resp)
+            input_tokens, output_tokens = result.input_tokens, result.output_tokens
 
             if self._token_stats:
                 await self._token_stats.record_usage(
@@ -837,32 +847,6 @@ class LLMManager(Component):
             return primary
         return max(0.001, min(primary, bound))
 
-    def _get_provider_instance(self, provider_id: str) -> Optional["Provider"]:
-        """获取 Provider 实例
-
-        通过 context.get_provider_by_id() 获取 Provider 实例。
-
-        Args:
-            provider_id: Provider ID
-
-        Returns:
-            Provider 实例，不可用时返回 None
-        """
-        try:
-            if hasattr(self._context, "get_provider_by_id"):
-                provider = self._context.get_provider_by_id(provider_id)
-                if provider:
-                    return provider
-
-            if hasattr(self._context, "provider_manager"):
-                provider_manager = self._context.provider_manager
-                if hasattr(provider_manager, "inst_map"):
-                    return provider_manager.inst_map.get(provider_id)
-        except Exception as e:
-            logger.debug(f"获取 Provider 实例失败: {e}")
-
-        return None
-
     async def resolve_provider(
         self, module: str = "default", provider_id: Optional[str] = None
     ) -> Optional[str]:
@@ -933,17 +917,30 @@ class LLMManager(Component):
         return None
 
     def _get_default_provider(self) -> Optional[str]:
-        """获取 AstrBot 当前使用的对话 Provider ID
+        """获取宿主当前使用的对话 Provider ID
 
         Returns:
             Provider ID，没有可用的对话 Provider 时返回 None
         """
+        if self._backend is None:
+            return None
         try:
-            provider = self._context.get_using_provider()
-            return provider.meta().id if provider else None
+            return self._backend.default_provider_id()
         except Exception as e:
             logger.debug(f"获取默认 Provider 失败: {e}")
             return None
+
+    def _require_backend(self) -> "InferenceBackend":
+        """取推断后端，未就绪时抛错。
+
+        Raises:
+            RuntimeError: 后端未配置。
+        """
+        if self._backend is None:
+            raise RuntimeError(
+                "推断后端未配置：LLMManager 需要 context 或显式传入 backend。"
+            )
+        return self._backend
 
     def _truncate_text(self, text: str, max_length: int) -> str:
         """截断文本
@@ -1139,7 +1136,7 @@ class LLMManager(Component):
         *,
         module: str,
         provider_id: str,
-        response: "LLMResponse",
+        response: Any,
         started_at: Optional[float] = None,
         prompt: str = "",
         priority: str = CallPriority.INTERACTIVE.name,
