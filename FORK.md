@@ -87,21 +87,21 @@ git remote set-url --push legacy DISABLED   # 防止误推到存档仓库
 | --- | --- |
 | `1.20` | 脱离上游的最后一个跟随版本（原 `serenmoon/astrbot_plugin_iris_memory` 仓库的终态） |
 | `1.0.0` | **本仓库首个正式发布版**。仅文档、元信息与仓库归属变更，**无运行时改动**；与 `1.20` 数据完全兼容 |
+| `1.1.0` | **情绪中枢**：双驱情绪模型（力比多/攻击性）收归本仓库，新增 `iris_memory/emotion/`；与第三方 `astrbot_plugin_affection` 功能重叠，需停用其一 |
 
 > **⚠️ 老用户必须卸载重装，不能依赖「检查更新」**
 >
-> 按 Semver 语义，`1.0.0 < 1.20`。AstrBot 的更新判定逻辑是
-> `compare_version(local, online) < 0` 才提示更新（`astrbot/core/zip_updater.py:221`、
-> `astrbot/cli/utils/plugin.py:191-198`），因此**已安装 `1.20` 的环境升级到 `1.0.0` 后，
-> 面板会认为「已是最新」，不再提示后续更新**。
+> 按 Semver 语义 `1.x.0 < 1.20`（`x < 20` 时恒成立），当前 `1.1.0` 仍小于 `1.20`。
+> AstrBot 的更新判定逻辑是 `compare_version(local, online) < 0` 才提示更新
+> （`astrbot/core/zip_updater.py:221`、`astrbot/cli/utils/plugin.py:191-198`），
+> 因此**已安装 `1.20` 的环境升级到 `1.1.0` 后，面板会认为「已是最新」，不再提示后续更新**。
 >
 > 迁移方式（仅一次）：
 > 1. 面板 → 插件 → Iris Memory → 卸载（**数据目录 `data/plugin_data/astrbot_plugin_iris_memory/` 不要删**）；
 > 2. 重新添加仓库 `https://github.com/serenmoon/iris-brain` 安装；
-> 3. 确认版本显示为 `1.0.0`，并检查记忆/画像/知识图谱数据仍在。
+> 3. 确认版本显示为 `1.1.0`，并检查记忆/画像/知识图谱数据仍在。
 >
-> 数据格式完全一致（`_conf_schema.json` 与运行时逻辑均未变），所以卸载重装**不会丢失数据**，
-> 插件会重新读取同一数据目录。此后版本号只增不减，不会再出现这个问题。
+> 迁移后版本号只增不减；待版本号跨过 `1.20`（如 `1.30`）之后即恢复正常的更新提示。
 
 ## 六、升级与发布
 

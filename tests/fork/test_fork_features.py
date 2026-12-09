@@ -166,9 +166,87 @@ def test_metadata_version_uses_fork_scheme():
         "version 必须加引号：YAML 会把 1.00 解析成浮点数 1.0，"
         "AstrBot 更新时校验「version 必须是非空字符串」会直接失败"
     )
-    assert re.fullmatch(r"\d+\.\d{2}(\.\d+)?", version), (
-        f"版本号 {version} 不符合 Fork 规则：功能更新 +0.1（1.00 → 1.10），"
-        "修复 +0.0.1（1.00 → 1.00.1），大版本才进整数位"
+    assert re.fullmatch(r"\d+\.\d{1,2}(\.\d+)?", version), (
+        f"版本号 {version} 不符合 Fork 规则：功能更新 +0.1（1.0.0 → 1.1.0），"
+        "修复 +0.0.1（1.0.0 → 1.0.1），大版本才进整数位"
     )
     assert not version.startswith("3."), "插件版本号不要沿用上游 3.x"
     assert version in _read("README.md"), "README 没有引用 metadata.yaml 里的当前版本号"
+
+
+# ======================================================================
+# 情绪中枢（1.1.0）
+#
+# 情绪横跨额叶（动机）与颞叶（情绪反应）。这些断言守住「接入链」的
+# 四个环节，任何一环被后续改动删掉，情绪都会静默失效（不报错、只是
+# 回复不再体现心境），因此必须由守卫兜住。
+# ======================================================================
+
+
+def test_emotion_module_exists():
+    """情绪模块的六个部件必须在位。"""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "iris_memory" / "emotion"
+    for name in (
+        "__init__.py",
+        "component.py",
+        "models.py",
+        "tables.py",
+        "storage.py",
+        "decay.py",
+        "adjuster.py",
+    ):
+        assert (root / name).is_file(), f"情绪模块缺少 {name}"
+
+
+def test_emotion_component_is_registered():
+    """组件必须被 create_components 注册，否则永远不会实例化。"""
+    lifecycle = _read("iris_memory/core/lifecycle.py")
+    assert "EmotionComponent" in lifecycle, "情绪组件没有在 lifecycle 中被引用"
+    assert 'config.get("emotion.enable")' in lifecycle, (
+        "情绪组件注册没有按 emotion.enable 守卫"
+    )
+
+
+def test_emotion_injection_is_wired():
+    """情绪必须进入注入链路，且排在 L1 之前。"""
+    hook = _read("iris_memory/core/llm_request_hook.py")
+    assert "async def _collect_emotion_context(" in hook, "情绪收集函数被删除了"
+    preprocess = _function_body(hook, "async def preprocess_llm_request(")
+    assert "_collect_emotion_context(" in preprocess, "情绪收集没有接入请求预处理"
+
+    # 情绪段必须在注入函数里，且顺序在 l1_context 之前
+    inject = _function_body(hook, "def _inject_to_extra_user_content_parts(")
+    assert '("emotion", emotion_text)' in inject, "注入函数缺少 emotion 段"
+    assert inject.index('("emotion"') < inject.index('("l1_context"'), (
+        "情绪段应排在 L1 之前：它是解释后续内容的背景"
+    )
+
+
+def test_emotion_decay_is_scheduled():
+    """衰减任务必须注册，否则情绪涨上去就回不来。"""
+    lifecycle = _read("iris_memory/core/lifecycle.py")
+    assert 'task_name="emotion_decay"' in lifecycle, "情绪衰减周期任务没有注册"
+    assert "tick_decay" in lifecycle, "衰减任务没有接到 EmotionComponent.tick_decay"
+
+
+def test_emotion_conflict_detection_is_wired():
+    """必须提示与第三方情绪插件的冲突，否则模型会收到两套情绪信号。"""
+    main_src = _read("main.py")
+    assert "astrbot_plugin_affection" in main_src, (
+        "缺少与 astrbot_plugin_affection 的冲突检测"
+    )
+
+
+def test_emotion_uses_direct_generation():
+    """潜意识分析必须走 generate_direct。
+
+    走 generate() 会触发 on_llm_request 钩子，情绪分析再次注入情绪，
+    形成递归；同时 generate() 不透传 system_prompt。
+    """
+    adjuster = _read("iris_memory/emotion/adjuster.py")
+    assert "generate_direct(" in adjuster, "潜意识分析没有使用 generate_direct"
+    assert "self._llm.generate(" not in adjuster, (
+        "潜意识分析不能用 generate()：会递归触发情绪注入"
+    )

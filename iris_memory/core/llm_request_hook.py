@@ -220,6 +220,7 @@ async def preprocess_llm_request(
         "image_context": {},
         "l1": {},
         "profile": {},
+        "emotion": {},
         "l2": {},
         "l3": {},
         "learning": {},
@@ -267,6 +268,14 @@ async def preprocess_llm_request(
             "",
         )
     )
+    emotion_task = asyncio.create_task(
+        _run_stage(
+            "emotion",
+            inject_meta["emotion"],
+            _collect_emotion_context(event, component_manager, meta=inject_meta["emotion"]),
+            "",
+        )
+    )
     l2_task = asyncio.create_task(
         _run_stage(
             "l2",
@@ -302,10 +311,11 @@ async def preprocess_llm_request(
         )
 
     l3_task = asyncio.create_task(collect_l3_after_l2())
-    l1_text, profile_text, l2_pair, l3_text, learning_text, image_text = (
+    l1_text, profile_text, emotion_text, l2_pair, l3_text, learning_text, image_text = (
         await asyncio.gather(
             l1_task,
             profile_task,
+            emotion_task,
             l2_task,
             l3_task,
             learning_task,
@@ -319,6 +329,8 @@ async def preprocess_llm_request(
     if image_text:
         l1_text = f"{image_text}\n\n{l1_text}" if l1_text else image_text
 
+    # 情绪不参与预算裁剪：它是固定格式的有界文本（约 200 字），
+    # 且是解释其余上下文的背景，被截断会比缺一段记忆更伤。
     l1_text, profile_text, l2_text, l3_text, learning_text, budget_meta = (
         _apply_request_budget(
             req,
@@ -332,7 +344,7 @@ async def preprocess_llm_request(
     inject_meta["budget"] = budget_meta
 
     combined = _inject_to_extra_user_content_parts(
-        req, l1_text, profile_text, l2_text, l3_text, learning_text
+        req, l1_text, profile_text, l2_text, l3_text, learning_text, emotion_text
     )
 
     _record_injection_log(
@@ -347,6 +359,7 @@ async def preprocess_llm_request(
         combined=combined,
         user_message=user_message,
         total_duration_ms=total_duration_ms,
+        emotion_text=emotion_text,
     )
 
     _log_final_context(req)
@@ -505,6 +518,7 @@ def _record_injection_log(
     combined: str,
     user_message: str,
     total_duration_ms: float,
+    emotion_text: str = "",
 ) -> None:
     """写入统一运行日志（injection 类型），失败不影响主流程"""
     try:
@@ -522,6 +536,7 @@ def _record_injection_log(
             pass
 
         sections = {
+            "emotion": {"chars": len(emotion_text), "injected": bool(emotion_text), **meta.get("emotion", {})},
             "l1_context": {"chars": len(l1_text), "injected": bool(l1_text), **meta.get("l1", {})},
             "profile": {"chars": len(profile_text), "injected": bool(profile_text), **meta.get("profile", {})},
             "l2_memory": {"chars": len(l2_text), "injected": bool(l2_text), **meta.get("l2", {})},
@@ -576,14 +591,18 @@ def _inject_to_extra_user_content_parts(
     l2_text: str,
     l3_text: str,
     learning_text: str = "",
+    emotion_text: str = "",
 ) -> str:
     """将所有动态内容注入到 req.extra_user_content_parts
 
-    所有内容（L1/画像/L2/L3/learning）均为每轮变化的动态上下文，通过
+    所有内容（L1/画像/L2/L3/learning/情绪）均为每轮变化的动态上下文，通过
     extra_user_content_parts 注入，避免修改 system_prompt 导致
     提示词缓存失效。
 
-    注入顺序：L1 上下文 → 画像 → L2 记忆 → L3 知识图谱 → learning 学习上下文
+    注入顺序：情绪 → L1 上下文 → 画像 → L2 记忆 → L3 知识图谱 → learning
+
+    情绪放在最前面是有意的：它是**当下心境**，属于解释后续内容的背景，
+    而不是与记忆并列的事实条目。
 
     Args:
         req: LLM 提供者请求对象
@@ -592,11 +611,13 @@ def _inject_to_extra_user_content_parts(
         l2_text: 相关记忆文本
         l3_text: 知识图谱文本
         learning_text: 学习上下文文本（表达风格/暗语/对话样例）
+        emotion_text: 当前情绪状态文本（双驱模型输出）
 
     Returns:
         实际注入的合并文本，无内容注入时返回空字符串
     """
     sections = [
+        ("emotion", emotion_text),
         ("l1_context", l1_text),
         ("profile", profile_text),
         ("l2_memory", l2_text),
@@ -1288,6 +1309,64 @@ async def _collect_user_profile(
         meta["persona_id"] = persona_id or ""
 
     return profile_text
+
+
+async def _collect_emotion_context(
+    event: "AstrMessageEvent",
+    component_manager: "ComponentManager",
+    meta: Optional[dict] = None,
+) -> str:
+    """收集当前情绪状态文本（颞叶：情绪反应）。
+
+    情绪是**当下心境**，与画像（长期倾向）不同：它每轮可变，
+    并会随消息情感被推动、随时间衰减回基线。
+
+    Args:
+        event: AstrBot 消息事件对象
+        component_manager: 组件管理器实例
+        meta: 可选的运行日志元信息字典
+
+    Returns:
+        格式化的情绪文本，不可用或关闭时返回空字符串
+    """
+    from ..config import get_config
+    from ..platform import get_adapter
+
+    config = get_config()
+    if not config.get("emotion.enable"):
+        if meta is not None:
+            meta["skipped"] = "disabled"
+        return ""
+
+    emotion = component_manager.get_available_component("emotion")
+    if not emotion:
+        if meta is not None:
+            meta["skipped"] = "component_unavailable"
+        return ""
+
+    adapter = get_adapter(event)
+    user_id = adapter.get_user_id(event)
+    if not user_id:
+        if meta is not None:
+            meta["skipped"] = "no_user_id"
+        return ""
+
+    try:
+        from ..core.persona import resolve_persona
+
+        persona_id = await resolve_persona(component_manager, event)
+    except Exception:
+        persona_id = "default"
+
+    snapshot = emotion.snapshot(user_id, persona_id)
+    if meta is not None:
+        meta["user_id"] = user_id
+        meta["persona_id"] = persona_id or "default"
+        if snapshot.description:
+            meta["towards_user"] = snapshot.description.get("towards_user", "")
+            meta["self_state"] = snapshot.description.get("self_state", "")
+
+    return snapshot.text
 
 
 async def _rewrite_query_for_retrieval(

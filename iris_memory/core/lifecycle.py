@@ -138,6 +138,13 @@ def create_components(context: "Context", star: "Star") -> Tuple[Component, ...]
         components.append(ProfileStorage(star))
         logger.debug("已添加 ProfileStorage 组件")
 
+    # 阶段9.5: 情绪中枢（双驱模型，依赖 LLMManager 做潜意识分析）
+    if config.get("emotion.enable"):
+        from ..emotion import EmotionComponent
+
+        components.append(EmotionComponent(context))
+        logger.debug("已添加 EmotionComponent 组件")
+
     # 阶段10: 图片限额管理器
     if config.get("l1_buffer.image_parsing.enable"):
         from ..image import (
@@ -269,6 +276,24 @@ def _start_scheduled_tasks_immediate(component_manager: ComponentManager) -> Non
             coro_func=cache_cleanup_task.execute,
             interval_hours=interval_hours,
         )
+
+    # 情绪衰减：不依赖 L2/L3/Embedding，可立即注册。
+    # 间隔 10 分钟足够：衰减量由「距上次更新的时长」计算，与 tick 频率无关，
+    # tick 只决定曲线采样的粗细。每 60 秒一次对聊天机器人没有必要。
+    if config.get("emotion.enable"):
+        emotion_status = component_manager.check_component("emotion")
+        if emotion_status == "available":
+            emotion = component_manager.get_component("emotion")
+            scheduler.register_periodic_task(
+                task_name="emotion_decay",
+                coro_func=emotion.tick_decay,
+                interval_hours=10.0 / 60.0,
+            )
+            logger.debug("已注册情绪衰减周期任务")
+        else:
+            logger.warning(
+                f"情绪中枢已启用但未可用（{emotion_status}），跳过衰减任务注册"
+            )
 
 
 async def _start_scheduled_tasks_deferred(component_manager: ComponentManager) -> None:

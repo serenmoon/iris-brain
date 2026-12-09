@@ -303,6 +303,80 @@
       }
     }
   },
+  "emotion": {
+    "type": "object",
+    "description": "情绪中枢",
+    "hint": "基于弗洛伊德双驱模型（力比多/攻击性）的情绪反应，归入大脑的颞叶与额叶。启用后请停用 astrbot_plugin_affection 以免双重注入",
+    "items": {
+      "enable": {
+        "type": "bool",
+        "default": true,
+        "description": "启用情绪中枢",
+        "hint": "双驱情绪模型：好消息让他更亲近，冒犯让他敌意上升，情绪会随时间衰减回基线"
+      },
+      "inject": {
+        "type": "bool",
+        "default": true,
+        "description": "注入情绪状态",
+        "hint": "把当前情绪状态写入上下文，让回复体现心境。关闭后只记录不注入"
+      },
+      "sensitivity": {
+        "type": "int",
+        "default": 30,
+        "description": "情绪敏感度 (0-100)",
+        "hint": "越高单条消息对情绪的推动越大；过低则情绪几乎不动"
+      },
+      "decay_hours": {
+        "type": "float",
+        "default": 2.0,
+        "description": "情绪衰减周期（小时）",
+        "hint": "当前情绪回归基线所需时间，越大情绪持续越久"
+      },
+      "initial_drive": {
+        "type": "int",
+        "default": 25,
+        "description": "初始驱力基线 (0-50)",
+        "hint": "新用户与机器人自身的力比多/攻击性初值"
+      },
+      "initial_affection": {
+        "type": "int",
+        "default": 50,
+        "description": "初始好感度 (0-100)",
+        "hint": "新用户的默认好感度"
+      },
+      "lock_turns": {
+        "type": "int",
+        "default": 5,
+        "description": "情绪提示锁定轮数",
+        "hint": "在此轮数内复用同一份情绪提示，降低提示词缓存失效频率。设为 1 则每轮更新"
+      },
+      "unconscious_provider": {
+        "type": "string",
+        "default": "",
+        "description": "潜意识分析模型",
+        "hint": "用于把消息翻译成情绪增量的模型，留空使用默认 Provider",
+        "_special": "select_provider"
+      },
+      "idle_check": {
+        "type": "bool",
+        "default": true,
+        "description": "启用空闲发酵",
+        "hint": "长时间未互动时分析是否产生情绪波动（如白天无故消失可能轻微不满）"
+      },
+      "idle_threshold_hours": {
+        "type": "float",
+        "default": 6.0,
+        "description": "空闲触发阈值（小时）",
+        "hint": "超过此未互动时长才触发一次空闲分析"
+      },
+      "debug": {
+        "type": "bool",
+        "default": false,
+        "description": "情绪调试日志",
+        "hint": "在日志中输出每轮的情绪数值与增量"
+      }
+    }
+  },
   "scheduled_tasks": {
     "type": "object",
     "description": "梦境任务",

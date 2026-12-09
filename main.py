@@ -431,6 +431,21 @@ class IrisMemoryPlugin(Star):
             except Exception:
                 pass
 
+        # 5. 情绪中枢与第三方情绪插件的冲突检测
+        # 两者都往 LLM 注入情绪，且注入字段不同所以不会互相覆盖，
+        # 结果是模型收到两套未协调的情绪信号 —— 必须显式提示。
+        if self.config.get("emotion.enable"):
+            try:
+                if self.context.get_registered_star("astrbot_plugin_affection"):
+                    logger.warning(
+                        "检测到 astrbot_plugin_affection 已安装，与情绪中枢功能重叠。"
+                        "两者会各自注入一套情绪信号（字段不同、不会互相覆盖），"
+                        "可能让模型收到矛盾心境。建议停用 astrbot_plugin_affection，"
+                        "由本插件的情绪中枢统一负责，或在 emotion.enable 中关闭本功能。"
+                    )
+            except Exception:
+                pass
+
         logger.info("Iris Memory 整合插件异步初始化完成")
 
     async def terminate(self):
@@ -855,6 +870,63 @@ class IrisMemoryPlugin(Star):
             "全部清除：/iris_mem all clear [--group|--all]\n"
             "完整用法：/iris_mem help"
         )
+
+    @filter.on_waiting_llm_request(priority=10)
+    async def on_waiting_llm_request(self, event: AstrMessageEvent) -> None:
+        """等待主 LLM 回复期间，后台更新情绪（颞叶：情绪反应）。
+
+        放在 `on_waiting_llm_request` 而不是 `on_llm_request`，原因是情绪更新
+        要额外调用一次 LLM；把它挪到「已经在等模型」的窗口里，用户不会多等。
+        任务以 fire-and-forget 方式提交，任何失败都不影响本轮回复。
+        """
+        if not self.component_manager:
+            return
+        try:
+            emotion = self.component_manager.get_available_component("emotion")
+            if not emotion:
+                return
+
+            from .iris_memory.core.persona import resolve_persona
+            from .iris_memory.platform import get_adapter
+
+            adapter = get_adapter(event)
+            user_id = adapter.get_user_id(event)
+            if not user_id:
+                return
+
+            try:
+                persona_id = await resolve_persona(self.component_manager, event)
+            except Exception:
+                persona_id = "default"
+
+            message = getattr(event, "message_str", "") or ""
+            asyncio.create_task(
+                emotion.record_turn(
+                    user_id,
+                    persona_id or "default",
+                    message,
+                    self._emotion_history_text(event, adapter),
+                )
+            )
+        except Exception as exc:
+            logger.debug(f"情绪更新调度失败（已忽略）：{exc}")
+
+    def _emotion_history_text(self, event: AstrMessageEvent, adapter) -> str:
+        """取最近对话文本供潜意识分析，失败返回空串。"""
+        try:
+            buffer = self.component_manager.get_available_component("l1_buffer")
+            if not buffer:
+                return ""
+            messages = buffer.get_context(adapter.get_session_id(event), 20) or []
+            lines = []
+            for msg in messages[-20:]:
+                role = "对方" if getattr(msg, "role", "") == "user" else "我"
+                content = (getattr(msg, "content", "") or "").strip()
+                if content:
+                    lines.append(f"{role}: {content}")
+            return "\n".join(lines)
+        except Exception:
+            return ""
 
     @filter.on_llm_request()
     async def on_llm_request(self, event: AstrMessageEvent, req: ProviderRequest) -> None:

@@ -5,11 +5,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+（暂无）
+
+## [1.1.0] - 2026-12-09
+
+**情绪中枢：把双驱情绪模型收归大脑。**
+
+### Added
+
+- **情绪中枢 `iris_memory/emotion/`**：基于弗洛伊德双驱模型（力比多/攻击性，各含「对他」与「对己」）的情绪反应，横跨两个脑区——基线属额叶（人格/动机倾向，慢变）、当前属颞叶（情绪反应，快变）。
+  - `tables.py`：情绪映射表与双线性插值（移植自 `middcom/astrbot_plugin_affection`，AGPL-3.0，保留署名）
+  - `models.py`：`UserEmotionState` / `SelfState` / `EmotionDeltas` / `EmotionSnapshot`
+  - `storage.py`：SQLite 持久化，按 `(user_id, persona_id)` 隔离，支持按用户精确删除
+  - `decay.py`：二次曲线衰减回基线；单轮变化上限（驱力 ±3.0 / 好感 ±5.0）与初印象规则（轮次 ≤ 10 基线可动，之后锁定）
+  - `adjuster.py`：潜意识 LLM 分析，把消息翻译成情绪增量；走 `generate_direct` 绕过钩子以避免递归
+  - `component.py`：`EmotionComponent`，接入组件体系并按 10 分钟周期衰减
+- **注入**：情绪状态作为 `<iris:emotion>` 段进入 `extra_user_content_parts`，排在 L1 之前（它解释后续内容，而非与之并列的事实）。情绪不参与预算裁剪——它是固定格式的有界文本，被截断比缺一段记忆更伤。
+- **潜意识更新**：新增 `on_waiting_llm_request` 钩子，在「已经在等模型」的窗口里后台更新情绪，不增加用户等待；首轮只建档案不调数值，避免初印象被单条消息拉偏。
+- 配置项 `emotion.*`：`enable` / `inject` / `sensitivity` / `decay_hours` / `initial_drive` / `initial_affection` / `lock_turns` / `unconscious_provider` / `idle_check` / `idle_threshold_hours` / `debug`。
+
+### Changed
+
+- 启动时若检测到 `astrbot_plugin_affection` 同时启用，输出警告：两者都注入情绪且字段不同，模型会收到两套未协调信号，建议停用其一。
+- `test_metadata_version_uses_fork_scheme` 的版本正则由 `\d+\.\d{2}` 放宽为 `\d+\.\d{1,2}`，以接受 `1.0.0` / `1.1.0` 这类三段式版本号（原正则会把 `1.0.0` 判为不合规）。
+
 ### Docs
 
-- `BRAIN.md` 新增「脑区映射（四大脑叶）」：用额叶/顶叶/颞叶/枕叶给各子系统定位，确认**只有顶叶（身体意识）为空白**，其余三叶已落地。
-- `BRAIN.md` 新增「情绪中枢（融合计划）」：分析 `emotional_baseline`（粗粒度长期倾向）与 `astrbot_plugin_affection`（细粒度双驱短时状态）的职责错位，说明两者**注入字段不同、不冲突但未协调**，给出桥接（A）与吸收（B）两条路线与实施顺序。
-- 本轮仅文档变更，**无运行时行为变化**，版本号不升。
+- `BRAIN.md` 新增「脑区映射（四大脑叶）」：额叶/顶叶/颞叶/枕叶对应表，确认**只有顶叶（身体意识）为空白**。
+- `BRAIN.md` 新增「情绪中枢（融合计划）」并标记为已实施。
+
+### Compatibility
+
+- **与 `1.0.0` / `1.20` 数据完全兼容**：新增独立 `emotion/emotion.db`，不改动既有存储；`metadata.name` 未变，数据目录不变。
+- 版本号 `1.0.0 → 1.1.0`（功能更新，次版本 +0.1）。
+
+### 迁移提示
+
+启用情绪中枢后，请**停用 `astrbot_plugin_affection`**，否则两套情绪会同时注入。
+停用前其历史数据保留在它自己的数据目录中，不影响本插件。
 
 ## [1.0.0] - 2026-12-08
 
