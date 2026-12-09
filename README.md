@@ -23,7 +23,7 @@
 | --- | --- |
 | 本仓库 | [serenmoon/iris-brain](https://github.com/serenmoon/iris-brain)，**独立演进**，非官方、非上游维护 |
 | 血统来源 | [leafliber/astrbot_plugin_iris_memory](https://github.com/leafliber/astrbot_plugin_iris_memory)，作者 **Leafiber**（代码来源，已不再同步） |
-| 当前版本 | **`1.5.1`**（品牌更名「大脑」；与 `1.20` 数据完全兼容，插件标识名未变） |
+| 当前版本 | **`1.5.2`**（新增维护手册；与 `1.20` 数据完全兼容，插件标识名未变） |
 | 版本规则 | 功能更新 `+0.1`，缺陷修复 `+0.0.1`，重构/不兼容 `+1`；详见 [FORK.md](./FORK.md#五版本规则) |
 | 版权与许可 | 原始代码版权归原作者 **Leafiber** 所有；沿用 **AGPL-3.0**，本仓库自有部分同样以 AGPL-3.0 发布 |
 | 与上游的关系 | **派生但已脱离**：保留血缘与署名，停止 rebase 同步，独立定义产品方向；详见 [FORK.md](./FORK.md) |
@@ -143,7 +143,7 @@
 3. 必须将 AstrBot 的 `provider_ltm_settings.group_message_max_cnt` 设置为 `0`，由本插件统一管理上下文。否则可能出现重复注入和第三人称复述。
 4. 若希望“先发内容、再单独 @ 机器人”时由本插件结合 L1 回复，请启用 `extras.pure_at_reply.enable`，并关闭 AstrBot 的 `platform_settings.empty_mention_waiting`（“只 @ 机器人是否触发等待”）。
 5. L2 默认需要一个 AstrBot Embedding Provider。使用本地 Embedding 时，需另行安装 `sentence-transformers`。
-6. 从 v2 升级的用户先阅读 [迁移指南](./docs/MIGRATION.md)。
+6. 从 v2 升级的用户先阅读 [从 v2 迁移](#从-v2-迁移)。
 
 ### 平台支持说明
 
@@ -206,7 +206,7 @@
 3. 指定目标 Persona、学习群和学习用户；内置 `default` Persona 需要先克隆。
 4. 审阅生成的 Revision，批准后发布；需要时可从任意已应用版本非破坏性回滚。
 
-默认自动触发条件为累计 100 条新增有效消息且距离上次成功至少 24 小时。手动执行仍需至少 20 条有效样本。完整流程见 [人格自学习迭代指南](./docs/PERSONA_EVOLUTION.md)。
+默认自动触发条件为累计 100 条新增有效消息且距离上次成功至少 24 小时。手动执行仍需至少 20 条有效样本。完整流程见 [人格自学习迭代](#人格自学习迭代)。
 
 ## 三合一工作流
 
@@ -389,7 +389,7 @@ SignalGate 会先根据消息信号、冷却和静音时段进行本地判断。
 
 首次启动 v3 时，插件会尝试一次性迁移旧 ChromaDB 记忆、知识图谱、画像、主动回复白名单和部分旧配置，并在迁移前备份到 `<数据目录>/legacy_backup/`。
 
-旧 ChromaDB 记忆迁移需要额外安装 `chromadb`；未安装时只跳过 L2 迁移，不阻塞插件启动。详细步骤、验证和回滚方式见 [v2 → v3 迁移指南](./docs/MIGRATION.md)。
+旧 ChromaDB 记忆迁移需要额外安装 `chromadb`；未安装时只跳过 L2 迁移，不阻塞插件启动。详细步骤、验证和回滚方式见 [从 v2 迁移](#从-v2-迁移)。
 
 梦境阶段开关属于本轮重构后的新配置，不参与旧 6 开关迁移。
 
@@ -426,12 +426,15 @@ python -m pytest -q
 
 ## 文档
 
-- [Fork 维护说明（二改功能清单、上游同步）](./FORK.md)
+- [**维护手册**](./MAINTENANCE.md) —— 改哪里、哪些不能改、怎么验证与发布（人 / AI 通用，建议先读）
+- [设计说明（脑区映射与取舍理由）](./BRAIN.md)
+- [Fork 维护说明（版本规则、与上游的关系）](./FORK.md)
 - [更新日志](./CHANGELOG.md)
-- [v2 → v3 迁移指南](./docs/MIGRATION.md)
-- [人格自学习迭代指南](./docs/PERSONA_EVOLUTION.md)
 - [Web 前端开发说明](./iris_memory/web/README.md)
 - [AstrBot 插件开发文档](https://docs.astrbot.app/dev/star/plugin-new.html)
+
+> v2 → v3 的数据迁移见下文「从 v2 迁移」一节与 `iris_memory/legacy_migration/`；
+> 人格自学习迭代见「人格自学习迭代」一节与 `iris_memory/persona_evolution/`。
 
 ## 贡献与反馈
 

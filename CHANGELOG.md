@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [1.5.2] - 2026-12-09
+
+**新增维护手册与免 pytest 的守卫运行器；修复 README 失效链接。**
+
+### Added
+
+- **`MAINTENANCE.md`**：面向接手维护的人与 AI 的操作性文档。包含
+  五条硬规则（标识符、落盘格式、schema 迁移、守卫、版本号）、代码地图与
+  入口钩子表、一次消息的完整链路、磁盘与 KV 数据布局、配置两套体系、
+  新增能力清单、症状→排查表、开发与发布命令、以及环境陷阱清单。
+- **`scripts/run_guard.py`**：无需安装 pytest 即可运行 `tests/fork` 的全部断言。
+  纯标准库实现，逐条调用 `test_*`，退出码与 `pytest tests/fork -q` 等价。
+  解决「环境里没有 pytest 时无法自检、pre-push 钩子又拦推送」的循环。
+
+### Fixed
+
+- **README 五处失效链接**：`./docs/MIGRATION.md` 与 `./docs/PERSONA_EVOLUTION.md`
+  在本仓库从未存在（来自上游 README）。改为指向 README 内实际存在的
+  「从 v2 迁移」与「人格自学习迭代」章节，并补充模块路径说明。
+- README 文档索引补入维护手册与设计说明，并标注建议阅读顺序。
+
+### Verified
+
+- `python scripts/run_guard.py` → **47/47 通过**；过滤模式（`session`）与静默模式（`-q`）均正常。
+- 手册中给出的每条校验命令均实测通过：`compileall`、`_conf_schema.json` JSON 解析、
+  `metadata.yaml` YAML 解析（`version` 解析为字符串）。
+- README 与 MAINTENANCE.md 的所有相对链接逐一校验，失效数 0。
+
+### Compatibility
+
+- 无运行时代码变更，**与 `1.0.0`–`1.5.1` / `1.20` 数据完全兼容**。
+- 版本号 `1.5.1 → 1.5.2`（修订位，仅文档与脚本）。
+
 ## [1.5.1] - 2026-12-09
 
 **品牌更名：插件对外叫「大脑」。**
