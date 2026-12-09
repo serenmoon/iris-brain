@@ -5,7 +5,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-（暂无）
+### Docs
+
+- `BRAIN.md` 新增「脑区映射（四大脑叶）」：用额叶/顶叶/颞叶/枕叶给各子系统定位，确认**只有顶叶（身体意识）为空白**，其余三叶已落地。
+- `BRAIN.md` 新增「情绪中枢（融合计划）」：分析 `emotional_baseline`（粗粒度长期倾向）与 `astrbot_plugin_affection`（细粒度双驱短时状态）的职责错位，说明两者**注入字段不同、不冲突但未协调**，给出桥接（A）与吸收（B）两条路线与实施顺序。
+- 本轮仅文档变更，**无运行时行为变化**，版本号不升。
 
 ## [1.0.0] - 2026-12-08
 
