@@ -410,3 +410,95 @@ def test_kb_is_budgeted():
     assert "if kb_text:" in budget, (
         "知识段应仅在非空时加入，否则会稀释其它段的预算"
     )
+
+
+# ======================================================================
+# 大脑状态面板（1.4.0）
+#
+# 面板是「可观测性」的载体：情绪、知识健康、推断后端如果只能看日志，
+# 出问题时就没有顺手的第一现场。这几条断言守住三层接线：
+# 后端路由 → 前端 API → 视图与导航。
+# ======================================================================
+
+
+def test_brain_routes_are_registered():
+    """大脑状态的后端路由必须注册。"""
+    from pathlib import Path
+
+    route_file = (
+        Path(__file__).resolve().parents[2]
+        / "iris_memory"
+        / "web"
+        / "routes"
+        / "brain.py"
+    )
+    assert route_file.is_file(), "缺少 brain.py 路由文件"
+
+    body = _read("iris_memory/web/routes/brain.py")
+    assert "/brain" in body, "路由前缀不是 /brain"
+    for endpoint in ("/overview", "/emotion/users", "/emotion/reset", "/kb/probe"):
+        assert endpoint in body, f"缺少接口 {endpoint}"
+
+    web_init = _read("iris_memory/web/__init__.py")
+    assert "register_brain_routes" in web_init, "路由没有在 web/__init__ 中注册"
+
+
+def test_brain_frontend_is_wired():
+    """前端 API、视图、路由、导航四处必须齐全。"""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "iris_memory" / "web" / "frontend"
+    view = root / "src" / "views" / "BrainView.vue"
+    api = root / "src" / "api" / "brain.ts"
+    assert view.is_file(), "缺少 BrainView.vue"
+    assert api.is_file(), "缺少 api/brain.ts"
+
+    router = (root / "src" / "router" / "index.ts").read_text(encoding="utf-8")
+    assert "BrainView.vue" in router, "路由表没有挂载 BrainView"
+    assert "path: '/brain'" in router, "路由表缺少 /brain 路径"
+
+    app = (root / "src" / "App.vue").read_text(encoding="utf-8")
+    assert "'/brain'" in app, "左侧导航缺少「大脑状态」入口"
+
+    api_index = (root / "src" / "api" / "index.ts").read_text(encoding="utf-8")
+    assert "./brain" in api_index, "api/index.ts 没有导出 brain 模块"
+
+
+def test_brain_view_covers_three_panels():
+    """面板必须覆盖情绪、知识、推断三块，缺一块就等于「看不见」。"""
+    from pathlib import Path
+
+    view = (
+        Path(__file__).resolve().parents[2]
+        / "iris_memory"
+        / "web"
+        / "frontend"
+        / "src"
+        / "views"
+        / "BrainView.vue"
+    ).read_text(encoding="utf-8")
+
+    for panel in ("情绪中枢", "知识层", "推断后端"):
+        assert panel in view, f"面板缺少「{panel}」"
+
+
+def test_brain_panel_exposes_health_not_just_counts():
+    """知识面板必须展示降级细节，而不只是数字。
+
+    这是本次面板的核心价值：把「安静地少一块知识」变成肉眼可见。
+    """
+    from pathlib import Path
+
+    view = (
+        Path(__file__).resolve().parents[2]
+        / "iris_memory"
+        / "web"
+        / "frontend"
+        / "src"
+        / "views"
+        / "BrainView.vue"
+    ).read_text(encoding="utf-8")
+
+    assert "partial_sources" in view, "面板没有展示「无结果的知识源」"
+    assert "broken" in view, "面板没有展示「初始化失败的知识源」"
+    assert "missing" in view, "面板没有展示「配置了但找不到的知识源」"

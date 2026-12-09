@@ -11,6 +11,7 @@ const viewLoaders = {
   dataManage: () => import('@/views/DataManageView.vue'),
   replyControl: () => import('@/views/ReplyControlView.vue'),
   runLog: () => import('@/views/RunLogView.vue'),
+  brain: () => import('@/views/BrainView.vue'),
   hiddenConfig: () => import('@/views/HiddenConfigView.vue')
 }
 
@@ -85,6 +86,12 @@ const routes: RouteRecordRaw[] = [
     name: 'RunLog',
     component: viewLoaders.runLog,
     meta: { title: '运行日志', icon: 'mdi-text-box-search-outline' }
+  },
+  {
+    path: '/brain',
+    name: 'Brain',
+    component: viewLoaders.brain,
+    meta: { title: '大脑状态', icon: 'mdi-brain' }
   },
   {
     path: '/hidden-config',

@@ -12,7 +12,7 @@
 """
 
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from ..core import Component, get_logger
 from . import tables
@@ -358,6 +358,56 @@ class EmotionComponent(Component):
             ),
             "self_state": self._storage.get_self(persona_id).to_dict(),
         }
+
+    def list_users(
+        self, persona_id: str = "default", limit: int = 200
+    ) -> List[Dict[str, Any]]:
+        """列出用户情绪状态，按最近互动倒序，供面板表格使用。
+
+        Args:
+            persona_id: 人格标识。
+            limit: 最多返回条数。
+
+        Returns:
+            用户情绪字典列表；组件不可用时返回空列表。
+        """
+        if not self._is_available or self._storage is None:
+            return []
+        try:
+            users = self._storage.list_users(persona_id)
+        except Exception as exc:
+            logger.warning(f"读取用户情绪列表失败：{exc}")
+            return []
+
+        users.sort(key=lambda u: u.last_interaction, reverse=True)
+        limit = max(1, min(int(limit or 200), 1000))
+
+        rows: List[Dict[str, Any]] = []
+        for user in users[:limit]:
+            try:
+                desc = tables.get_emotion_description(
+                    user.affection,
+                    user.current_libido,
+                    user.current_aggression,
+                    user.current_libido,
+                    user.current_aggression,
+                )
+                label = desc.get("towards_user", "")
+            except Exception:
+                label = ""
+            row = user.to_dict()
+            row["towards_user"] = label
+            rows.append(row)
+        return rows
+
+    def available_personas(self) -> List[str]:
+        """列出存在情绪数据的 persona，供面板筛选。"""
+        if self._storage is None:
+            return []
+        try:
+            return self._storage.list_personas()
+        except Exception:
+            return []
 
     # ------------------------------------------------------------------
     # 内部
