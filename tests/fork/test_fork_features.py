@@ -167,8 +167,8 @@ def test_metadata_version_uses_fork_scheme():
         "AstrBot 更新时校验「version 必须是非空字符串」会直接失败"
     )
     assert re.fullmatch(r"\d+\.\d{1,2}(\.\d+)?", version), (
-        f"版本号 {version} 不符合 Fork 规则：功能更新 +0.1（1.0.0 → 1.1.0），"
-        "修复 +0.0.1（1.0.0 → 1.0.1），大版本才进整数位"
+        f"版本号 {version} 不符合 Fork 规则（三段式 X.YY.Z）："
+        "大版本进 X，功能更新是 YY 两位（4.00.0 → 4.01.0），修复 +0.00.1"
     )
     assert not version.startswith("3."), "插件版本号不要沿用上游 3.x"
     assert version in _read("README.md"), "README 没有引用 metadata.yaml 里的当前版本号"

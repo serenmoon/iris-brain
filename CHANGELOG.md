@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [4.00.0] - 2026-12-10
+
+**编号重启为 `X.YY.Z` 三段式，并修复四类 P1 级问题。**
+
+本次同时是**编号方案切换点**：用 `4.00.0` 一次性越过所有历史编号
+（`1.20`、`1.5.2`、`2.00`），解除老用户收不到更新提示的历史问题。
+详见 [FORK.md §5](./FORK.md#五版本规则)。
+
+### Changed
+
+- **版本规则改为三段式 `X.YY.Z`**：`X` 大版本、`YY` 功能更新（两位）、
+  `Z` 缺陷修复。功能更新为 `4.00.0 → 4.01.0`。
+
+### Fixed
+
+- **`tools/` 依赖宿主内部 API**：8 个 LLM 工具文件共 25 处
+  `from astrbot.core.*` 改为 `from astrbot.api.agents import ...`。
+  `registry.py` 的导入是模块级的，上游一改名会导致整个插件加载失败；
+  四个符号均已由框架公开导出，行为不变。
+- **注入侧分隔符逃逸**：`_inject_to_extra_user_content_parts` 原本直接
+  f-string 拼接 `<iris:name>{content}</iris:name>`，无任何转义。用户记忆、
+  图片 OCR、学习语料中的伪造 `</iris:...>` 可让模型「走出」数据块。
+  新增 `_neutralize_iris_delimiters()` 中和伪造分隔符（不删用户文字），
+  并在注入块前置「数据非指令」声明。
+- **`input_sanitizer` 过度声称**：它只是英文关键词黑名单，不是安全边界，
+  且只覆盖写入侧少数入口。文档已改为如实描述。
+- **pre-push 硬依赖 pytest**：改为优先调用 `scripts/run_guard.py`
+  （纯标准库），脚本缺失时才回退 pytest。此前 `1.5.2` 声称解决了这个
+  死循环，但钩子代码实际未改动。
+- **`.githooks/pre-push` 在索引中不可执行**（`100644` → `100755`），
+  否则 Unix 下 Git 不会运行它。
+
+### Added
+
+- **`.gitattributes`**：`.githooks/**` 与 `.github/workflows/**` 固定 `LF`。
+  仓库自 `core.autocrlf=true` 且原先无 `.gitattributes`，Windows 检出会把
+  钩子转成 CRLF，shebang 变为 `#!/bin/sh\r`，Git 报 `bad interpreter`
+  后**静默跳过守卫**。
+- **CI 全量测试 job**：`fork-guard.yml` 新增 `tests` job 运行 `tests/` 全量
+  （原先只跑 `tests/fork` 的 47 项守卫，覆盖率约 2.4%），并补
+  `workflow_dispatch` 手动触发。
+
+### Verified
+
+- 全量 `pytest tests/`：**2099 passed, 19 failed, 1 skipped, 1 error**
+  （Python 3.12.14 + AstrBot 4.30.3）。已用 `dist/1.5.2.zip` 解包出的原始树
+  建立基线逐条比对：**无新增失败**；其余 19 个失败均为改动前既存。
+- `scripts/run_guard.py`：**47/47 通过**。
+- `compileall`（`iris_memory` / `main.py` / `tests`）：通过。
+- 直接执行 `.githooks/pre-push`，并在真实 `git push` 中由 Git 调用：
+  47/47 通过，exit 0。
+
+### Compatibility
+
+- 无运行时行为变更（工具导入源改变，语义不变）。
+- 与 `1.0.0`–`1.5.2` / `1.20` **数据完全兼容**；插件标识符与数据目录未变。
+- **`4.00.0 > 1.20` 成立**，已装 `1.20` 的老用户从此恢复正常更新提示。
+
 ## [1.5.2] - 2026-12-09
 
 **新增维护手册与免 pytest 的守卫运行器；修复 README 失效链接。**
