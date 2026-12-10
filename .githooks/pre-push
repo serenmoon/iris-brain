@@ -1,6 +1,10 @@
 #!/bin/sh
 # Fork 自有功能守卫：推送前检查关键实现是否还在。
 # 需求：任何一次上游同步都不允许把自己的功能弄丢。
+#
+# 守卫不需要 pytest：优先用 scripts/run_guard.py（纯标准库），
+# 这样「没装 pytest 就被拦推送」的死循环不再存在。
+# 找不到 Python 时才回退到 pytest；两者都不可用则跳过并提示。
 
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root" || exit 1
@@ -14,11 +18,23 @@ elif command -v python >/dev/null 2>&1; then
 elif command -v python3 >/dev/null 2>&1; then
     python_bin="python3"
 else
-    echo "fork-guard: 找不到 Python，跳过守卫检查" >&2
+    echo "fork-guard: 找不到 Python，跳过守卫检查（建议安装 Python 3.12 后重推）" >&2
     exit 0
 fi
 
-"$python_bin" -m pytest tests/fork -q || {
-    echo "fork-guard: 自有功能缺失，已阻止推送。运行 python -m pytest tests/fork -q 查看原因。" >&2
-    exit 1
-}
+# 首选：免 pytest 的运行器
+"$python_bin" scripts/run_guard.py -q
+guard_status=$?
+if [ $guard_status -eq 0 ]; then
+    exit 0
+fi
+
+# run_guard.py 自身不存在或无法运行时，回退到 pytest
+if [ ! -f "scripts/run_guard.py" ]; then
+    "$python_bin" -m pytest tests/fork -q && exit 0
+fi
+
+echo "fork-guard: 自有功能缺失，已阻止推送。" >&2
+echo "  查看原因：$python_bin scripts/run_guard.py" >&2
+echo "  确需绕过：git push --no-verify（并在 PR/CHANGELOG 说明原因）" >&2
+exit 1

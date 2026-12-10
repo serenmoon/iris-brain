@@ -4,8 +4,10 @@ on:
   push:
     branches: [master, my-fixes]
   pull_request:
+  workflow_dispatch:
 
 jobs:
+  # 快速守卫：纯标准库，秒级，先跑。它只回答「自有关键实现还在不在」。
   guard:
     runs-on: ubuntu-latest
     steps:
@@ -13,7 +15,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install pytest
-        run: python -m pip install --upgrade pip pytest
-      - name: Check fork-only features
-        run: python -m pytest tests/fork -q
+      - name: Check fork-only features (no pytest required)
+        run: python scripts/run_guard.py
+
+  # 全量测试：覆盖 tests/ 全部用例，而不只是 tests/fork 的 47 项守卫。
+  # 依赖来自 requirements.txt + requirements-dev.txt，并额外提供宿主 astrbot
+  # 包（部分测试直接 import astrbot.api.*）。
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Install host astrbot for import compatibility
+        run: python -m pip install astrbot
+        continue-on-error: true
+      - name: Run full test suite
+        run: python -m pytest tests/ -q

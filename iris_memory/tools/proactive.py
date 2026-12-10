@@ -5,9 +5,7 @@ FunctionTool.call() 实现，与记忆侧工具走完全一致的 AstrBot 执行
 业务逻辑与装饰器版本保持一致，不在注册重构中改变行为。
 """
 
-from astrbot.core.agent.run_context import ContextWrapper
-from astrbot.core.agent.tool import FunctionTool, ToolExecResult
-from astrbot.core.astr_agent_context import AstrAgentContext
+from astrbot.api.agents import AstrAgentContext, ContextWrapper, FunctionTool, ToolExecResult
 
 from ..core import get_logger
 from ..proactive.state import StateManager

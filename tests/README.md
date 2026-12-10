@@ -30,14 +30,14 @@ tests/
 │
 ├── l2_memory/               # L2 记忆库测试
 │   ├── __init__.py
-│   ├── test_adapter.py      # ChromaDB 适配器测试
+│   ├── test_adapter.py      # L2 适配器测试（FAISS + SQLite + FTS）
 │   ├── test_io.py           # IO 操作测试
 │   ├── test_models.py       # 数据模型测试
 │   └── test_retriever.py    # 检索器测试
 │
 ├── l3_kg/                   # L3 知识图谱测试
 │   ├── __init__.py
-│   ├── test_adapter.py      # KuzuDB 适配器测试
+│   ├── test_adapter.py      # L3 适配器测试（SQLite 图结构）
 │   └── test_models.py       # 数据模型测试
 │
 ├── llm/                     # LLM 管理测试
@@ -112,6 +112,16 @@ tests/
 - `test_message_to_summary_flow.py` - 消息处理到总结的完整流程
 
 ## 运行测试
+
+> **先读这里**：测试会 import 宿主 `astrbot`，只有 pytest 是不够的。
+> 详见 [MAINTENANCE.md §8.2](../MAINTENANCE.md)。最常见的一次性环境搭建：
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt
+# 再让 astrbot 可导入：PYTHONPATH 指向 AstrBot 源码，或 pip install astrbot
+PYTHONPATH=/path/to/AstrBot .venv/Scripts/python -m pytest tests/ -q
+```
 
 ### 运行所有测试
 
@@ -191,13 +201,19 @@ pytest tests/ --cov=iris_memory --cov-report=html
 
 ## 测试统计
 
-- **总测试文件数**：24 个
-- **总测试用例数**：150+ 个
-- **测试分类**：
-  - 单元测试：100+
-  - 组件测试：30+
-  - 集成测试：10+
-  - 端到端测试：5+
+> 以下为 2026-12 实测数字（`tests/` 全量，排除 `__pycache__`）。
+
+- **测试文件数**：145 个
+- **测试用例（`test_*` 函数）**：1,959 个（其中 `async def` 931 个）
+- **实测结果**：`2098 passed, 20 failed, 1 skipped, 1 error`（Python 3.12.14 + AstrBot 4.30.3）
+
+**注意**：那 20 个失败是**既有的**，与本次改动无关——均已用 `dist/1.5.2.zip`
+解包出的原始树跑同一套测试对照确认。改动代码前请先自建同样的基线，
+否则无法区分「你弄坏的」和「本来就坏的」。
+
+`tests/fork/` 是**存在性守卫**（47 项，grep 源码符号名），不是行为测试：
+它回答「自有功能被删了没有」，不回答「功能对不对」。想快速自检跑
+`python scripts/run_guard.py`。
 
 ## 添加新测试
 
@@ -275,6 +291,6 @@ def test_isolation():
 
 ## 相关文档
 
-- [测试组织](ORGANIZATION.md)
-- [实施计划](../IMPLEMENTATION_PLAN.md)
-- [开发指南](../AGENTS.md)
+- [维护手册](../MAINTENANCE.md) — 命令、数据布局、排查表（**首选**）
+- [设计说明](../BRAIN.md)
+- [与上游的关系](../FORK.md)

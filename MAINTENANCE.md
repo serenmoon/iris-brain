@@ -33,7 +33,7 @@
 | 插件标识符 | `astrbot_plugin_iris_memory` —— **永不变**（决定数据目录） |
 | 展示名 | 大脑 |
 | 仓库 | `github.com/serenmoon/iris-brain`（已与上游脱离） |
-| 当前版本 | 见 `metadata.yaml`（当前 `1.5.1`） |
+| 当前版本 | 见 `metadata.yaml`（当前 `1.5.2`） |
 | 宿主 | AstrBot 4.30+ |
 | 语言/许可 | Python 3.12（见 `.python-version`）/ AGPL-3.0 |
 | 代码规模 | `iris_memory/` 约 62k 行、22 个子模块；另有 Vue 3 管理面板 |
@@ -86,7 +86,7 @@
 ### 规则 5：版本号只增不减，且必须加引号
 
 ```yaml
-version: "1.5.1"   # 引号不能省：YAML 会把 1.00 解析成浮点数，宿主校验报错
+version: "1.5.2"   # 引号不能省：YAML 会把 1.00 解析成浮点数，宿主校验报错
 ```
 
 规则（由守卫测试 `test_metadata_version_uses_fork_scheme` 强制）：
@@ -368,14 +368,31 @@ python scripts/run_guard.py -q         # 只看汇总
 
 等价于 `python -m pytest tests/fork -q`，但不需要装 pytest。
 
-### 8.2 全量测试（需要 pytest）
+### 8.2 全量测试（需要 pytest **和宿主 astrbot 包**）
+
+测试**直接 import 宿主**（如 `from astrbot.api.message_components import At`），
+所以只有 pytest + requirements 还不够，必须能 import `astrbot`：
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements-dev.txt   # Windows
-.venv/bin/python -m pip install -r requirements-dev.txt       # Linux/macOS
+.venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt   # Windows
+.venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt       # Linux/macOS
+
+# 二选一拿到 astrbot：
+#   A. 用 AstrBot 源码（推荐，版本确定）：
+#      PYTHONPATH=/path/to/AstrBot python -m pytest tests/ -q
+#   B. 从 PyPI 装：.venv/Scripts/python -m pip install astrbot
+
 python -m pytest tests/ -q
 ```
+
+> **实测基线（2026-12，Python 3.12.14 + AstrBot 4.30.3 源码）**：
+> `2098 passed, 20 failed, 1 skipped, 1 error`。
+> 那 20 个失败**在改动前就存在**（已用 `dist/1.5.2.zip` 解包出的原始树对照确认），
+> 不是新引入的回归。改动前请以同样的方式自建基线再比较，不要看总数下结论。
+
+**代理坑**：本机若设了 `HTTP_PROXY=127.0.0.1:7890` 而代理未启动，`pip` 会报
+`ProxyError`。加 `--proxy ""` 并清掉这几个环境变量即可。
 
 ### 8.3 前端（**只有**改了 `iris_memory/web/frontend/` 才需要）
 
@@ -438,7 +455,7 @@ Linux 解压会失败）。用本仓库历史上验证过的方式：以 `git ls
 git add <显式路径>                  # 不要 git add -A
 git commit -m "feat(scope): 中文描述"
 git push origin master
-git tag -a v1.5.1 -m "..." && git push origin v1.5.1
+git tag -a v1.5.2 -m "..." && git push origin v1.5.2
 ```
 
 然后建 Release 并上传 zip；发布后**下载回来比 SHA256**，确保上传没损坏。
@@ -470,7 +487,7 @@ git tag -a v1.5.1 -m "..." && git push origin v1.5.1
 | --- | --- | --- |
 | `schannel: SEC_E_NO_CREDENTIALS` | `git ls-remote/push` 失败 | `git -c http.sslBackend=openssl ...` |
 | 推送无响应 | 卡住 | 系统代理（如 `127.0.0.1:7890`）需显式 `HTTPS_PROXY`；端口会变，先 `Test-NetConnection` |
-| `pre-push` 钩子阻止推送 | `fork-guard: ...已阻止推送` | 因为没装 pytest。跑 `python scripts/run_guard.py` 确认全过后，用 `--no-verify` 推送（**并在 PR/CHANGELOG 说明**） |
+| `pre-push` 钩子阻止推送 | `fork-guard: ...已阻止推送` | 钩子已改为优先调用 `python scripts/run_guard.py`（无需 pytest），只有该脚本缺失时才回退 pytest。若仍被拦截，说明守卫真的失败：跑 `python scripts/run_guard.py` 看具体哪条断言。确需绕过用 `--no-verify`（**并在 PR/CHANGELOG 说明**） |
 | 远端仓库是 SHA-256 | `the receiving end does not support ... hash algorithm` | 仓库创建时必须选 SHA-1，需重建仓库 |
 
 ### 10.3 npm

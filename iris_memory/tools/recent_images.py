@@ -5,9 +5,7 @@ from typing import Any, Optional
 
 from pydantic import Field
 from pydantic.dataclasses import dataclass
-from astrbot.core.agent.tool import FunctionTool, ToolExecResult
-from astrbot.core.agent.run_context import ContextWrapper
-from astrbot.core.astr_agent_context import AstrAgentContext
+from astrbot.api.agents import AstrAgentContext, ContextWrapper, FunctionTool, ToolExecResult
 
 from ..core import get_logger, get_component_manager
 from ..l2_memory.adapter import L2MemoryAdapter

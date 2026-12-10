@@ -1,0 +1,28 @@
+# 行尾策略
+#
+# 本仓库在 Windows 上开发（core.autocrlf=true），但以下文件必须保持 LF：
+# - .githooks/*  Windows 下 Git 用 sh 执行它们，CRLF 会让 shebang 变成
+#   "#!/bin/sh\r"，报 "bad interpreter" 而**静默跳过守卫**。
+# - .github/workflows/*  在 ubuntu runner 上执行。
+#
+# 其余文本文件交给 core.autocrlf 处理，不做全局约束。
+
+* text=auto
+
+.gitattributes text eol=lf
+.githooks/** text eol=lf
+.github/workflows/** text eol=lf
+*.sh text eol=lf
+scripts/run_guard.py text eol=lf
+
+# 守卫脚本必须可执行，否则 git 在 Unix 上不会运行 pre-push
+.githooks/pre-push text eol=lf
+
+# 二进制文件（避免被当作文本 diff / 转换）
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.zip binary
+*.db binary
+*.faiss binary
+*.parquet binary

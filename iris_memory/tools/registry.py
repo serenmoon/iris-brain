@@ -12,7 +12,7 @@ __module__ 重新计算并覆盖同批工具的 handler_module_path，因此归�
 from collections import Counter
 from collections.abc import Sequence
 
-from astrbot.core.agent.tool import FunctionTool
+from astrbot.api.agents import FunctionTool
 
 from ..core import get_logger
 from ..proactive.state import StateManager
