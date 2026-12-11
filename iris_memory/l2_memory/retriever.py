@@ -67,6 +67,7 @@ class MemoryRetriever:
         group_id: Optional[str] = None,
         top_k: Optional[int] = None,
         persona_id: str = "default",
+        user_id: Optional[str] = None,
     ) -> List[MemorySearchResult]:
         """检索记忆
 
@@ -77,6 +78,8 @@ class MemoryRetriever:
             group_id: 群聊 ID（可选，用于隔离检索）
             top_k: 返回数量，默认从配置读取
             persona_id: 人格ID（用于隔离检索）
+            user_id: 当前会话用户 ID。私聊场景必须传入，否则会检索到
+                空群桶里其他人的私聊记忆（私聊记忆统一落在 ``group_id=""``）。
 
         Returns:
             检索结果列表
@@ -107,10 +110,12 @@ class MemoryRetriever:
         if config.get("l2_memory.enable_hybrid_retrieval", True):
             # 混合模式：阈值只过滤向量路原始分，RRF 融合分不套阈值（量纲不同）
             results = await adapter.retrieve_hybrid(
-                query, group_id, top_k, persona_id, relevance_threshold
+                query, group_id, top_k, persona_id, relevance_threshold, user_id
             )
         else:
-            results = await adapter.retrieve(query, group_id, top_k, persona_id)
+            results = await adapter.retrieve(
+                query, group_id, top_k, persona_id, user_id
+            )
             if relevance_threshold > 0:
                 filtered = [r for r in results if r.score >= relevance_threshold]
                 if len(filtered) < len(results):

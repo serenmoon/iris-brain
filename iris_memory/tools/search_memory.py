@@ -92,6 +92,8 @@ class SearchMemoryTool(FunctionTool[AstrAgentContext]):
                 top_k=top_k,
                 group_id=group_id,
                 persona_id=persona_id,
+                # 私聊隔离：私聊记忆落在空群桶，需按用户归属过滤
+                user_id=user_id if not group_id else None,
             )
 
             if not results:

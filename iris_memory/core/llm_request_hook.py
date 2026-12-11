@@ -1705,6 +1705,10 @@ async def _collect_l2_memory(
 
     adapter = get_adapter(event)
     group_id = adapter.get_group_id(event)
+    # 私聊隔离：私聊记忆统一落在空群桶（platform 层把 private:<id> 还原为 ""），
+    # 群隔离对空群桶无效，必须再按用户归属过滤，否则会检索到别人的私聊记忆。
+    # 群聊保持原行为（group_id 非空 → 群内可见），不额外按用户切分。
+    user_id = adapter.get_user_id(event) if not group_id else None
 
     from ..core.persona import resolve_persona
 
@@ -1737,6 +1741,7 @@ async def _collect_l2_memory(
             query=search_query,
             group_id=group_id,
             persona_id=persona_id,
+            user_id=user_id,
         )
 
         context_text = ""

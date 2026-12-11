@@ -719,3 +719,73 @@ def test_brain_logo_and_ui_brand():
 
     html = _read("iris_memory/web/frontend/index.html")
     assert "<title>大脑 - AstrBot</title>" in html, "页面标题没有改为「大脑」"
+
+
+# ======================================================================
+# 私聊跨用户隔离（4.00.0 修复）
+#
+# 私聊记忆统一落在空群桶（platform 层把 private:<id> 还原为 ""），
+# group_id 为空时旧的检索逻辑完全不过滤 —— 用户 A 的私聊记忆会被注入到
+# 用户 B 的 prompt 再由模型复述出去。这是数据保密性问题，不是体验问题。
+#
+# 两道守卫：
+# 1. 检索层必须保留 user_id 参数，并在两条检索路（向量 + 关键词）上过滤；
+# 2. 注入链路必须真的把 user_id 传下去，否则参数形同虚设。
+# ======================================================================
+
+
+def test_l2_retrieval_supports_user_isolation():
+    """向量路与关键词路都必须带 user_id 并做归属过滤。"""
+    adapter = _read("iris_memory/l2_memory/adapter.py")
+
+    assert "def _metadata_owned_by(" in adapter, "用户归属判定函数被删除了"
+
+    # 三个检索入口都要暴露 user_id
+    for sig in (
+        "async def retrieve(",
+        "def _search_with_vector(",
+        "def _search_with_keyword(",
+        "async def retrieve_hybrid(",
+    ):
+        assert sig in adapter, f"检索入口被删除：{sig}"
+
+    # 向量路的过滤分支必须在，且必须真的 continue 掉越权记忆
+    vec_body = _function_body(adapter, "def _search_with_vector(")
+    assert "user_id" in vec_body, "_search_with_vector 丢了 user_id 参数"
+    assert "_metadata_owned_by(row_metadata, user_id)" in vec_body, (
+        "向量路没有按用户归属过滤，私聊记忆会跨用户泄漏"
+    )
+
+    # 关键词路（FTS）同样必须过滤 —— 只修一路等于没修
+    kw_body = _function_body(adapter, "def _search_with_keyword(")
+    assert "user_id" in kw_body, "_search_with_keyword 丢了 user_id 参数"
+    assert (
+        "json_extract(m.metadata, '$.user_id') = ?" in kw_body
+        and "active_users" in kw_body
+    ), "关键词路没有按用户归属过滤，FTS 会绕过私聊隔离"
+
+
+def test_private_isolation_is_wired_into_injection():
+    """注入链路必须把私聊用户 ID 传进检索，否则隔离不会生效。"""
+    hook = _read(REQUEST_HOOK)
+
+    assert "user_id=user_id" in hook, "L2 注入没有把 user_id 传给检索"
+    # 私聊判定：群号为空的会话才按用户过滤，群聊保持原行为
+    assert "if not group_id" in hook, "缺少「私聊才按用户隔离」的判定"
+
+    # 工具侧同样要传，否则 LLM 工具能绕过隔离读到别人的私聊记忆
+    tool = _read("iris_memory/tools/search_memory.py")
+    assert "user_id=user_id if not group_id else None" in tool, (
+        "search_memory 工具没有传 user_id，可绕过私聊隔离"
+    )
+
+
+def test_private_isolation_regression_suite_exists():
+    """行为级回归测试必须在位（守卫只查存在性，行为由该文件保证）。"""
+    path = ROOT / "tests/l2_memory/test_private_isolation.py"
+    assert path.is_file(), "私聊隔离的回归测试文件被删除了"
+    body = path.read_text(encoding="utf-8-sig")
+    assert "test_user_cannot_read_other_users_private_memory" in body, (
+        "核心用例「A 的记忆 B 读不到」被删除了"
+    )
+    assert "test_group_chat_behavior_unchanged" in body, "群聊不回归的用例被删除了"

@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [4.00.1] - 2026-12-11
+
+**修复私聊跨用户记忆泄漏（P0）。**
+
+### Fixed
+
+- **私聊记忆跨用户泄漏**：私聊的记忆统一写入空群桶（`platform` 层把
+  `private:<user_id>` 还原为 `""`），而 `retrieve()` 只按 `persona_id` 与
+  `group_id` 过滤。私聊时 `group_id` 为空 → **完全不过滤**，于是用户 A 的
+  私聊记忆会被注入到用户 B 的 prompt，再由模型复述出去。这是经模型中转的
+  保密性泄漏，且原先没有任何配置可以关闭。
+
+  修复方式：
+
+  - `retrieve()` / `retrieve_hybrid()` / `_search_with_vector()` /
+    `_search_with_keyword()` / `retrieve_debug()` 增加 `user_id` 参数；
+  - 新增 `_metadata_owned_by()` 统一归属判定：`metadata.user_id` 精确命中，
+    或 `metadata.active_users`（CSV）按元素命中——与 `delete_by_user` 的
+    判定保持一致，避免两套规则漂移；
+  - **向量路与关键词路（FTS）都加过滤**：只修一路等于没修；
+  - `scope=global` 属显式共享资产，不受私聊隔离限制；
+  - 群聊行为不变（`group_id` 非空时不按用户切分）；
+  - 注入链路（`llm_request_hook`）与 `search_memory` 工具均已传入 `user_id`，
+    LLM 工具无法绕过隔离。
+
+### Verified
+
+- 新增 `tests/l2_memory/test_private_isolation.py`：**12 项全部通过**，
+  覆盖「A 的记忆 B 读不到」「A 能读到自己的」「混桶不泄漏」「active_users
+  元素精确匹配（`u1` 不误命中 `u11`）」「`scope=global` 仍可见」
+  「群聊行为未变」「不传 user_id 保持向后兼容」。
+- **行为级对照验证**：同一脚本在未修复的 1.5.2 原始树上运行，
+  B 检索到 `['A 的私密记忆：银行卡密码提示是生日']`（泄漏）；
+  在修复后的树上返回空（隔离生效）。
+- 守卫测试新增 3 条（47 → **50 项**全部通过），并用变异测试确认：
+  移除向量路归属过滤 → 守卫 FAIL；移除注入链路 `user_id` 传参 → 守卫 FAIL。
+- 全量 `pytest tests/`：**2112 passed, 18 failed**（Python 3.12.14 +
+  AstrBot 4.30.3）。与改动前失败集合逐条比对：**无新增回归**；
+  余下 18 项为既存兼容问题，其中 `test_budget_enforces_minimum_start_interval`
+  为全量并发下的时序抖动（单独运行 3/3 通过）。
+
+### Compatibility
+
+- 无存储格式变更：`metadata.user_id` / `active_users` 本就在写入时落盘，
+  本次只改读取侧的过滤，**不需要数据迁移**。
+- 群聊检索行为不变；私聊检索会**少返回他人记忆**，属预期修正。
+- 与 `1.0.0`–`4.00.0` / `1.20` 数据完全兼容。
+- 版本号 `4.00.0 → 4.00.1`（修订位，缺陷修复）。
+
 ## [4.00.0] - 2026-12-10
 
 **编号重启为 `X.YY.Z` 三段式，并修复四类 P1 级问题。**

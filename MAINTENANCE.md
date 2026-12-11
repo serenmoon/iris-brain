@@ -68,6 +68,13 @@
 | 人格语料会话键 | `private:<umo>` | `persona_evolution` 语料表 `group_id` |
 | 用户标识 | 平台原始 ID（经 `identity.user_id_aliases` 归一） | 画像、L2、L3、学习 |
 
+**私聊记忆的归属**：私聊写入时 `metadata.group_id` 为 `""`（空群桶），
+用户归属记录在 `metadata.user_id`（工具写入）或 `metadata.active_users`
+（CSV，L1 总结写入）。检索时**靠这两个字段做私聊隔离**，不依赖 `group_id`。
+判定逻辑的唯一权威是 `l2_memory/adapter.py` 的 `_metadata_owned_by()`，
+与 `delete_by_user` 保持一致；新增涉及用户归属的代码必须复用它，
+不要另写一套匹配规则。
+
 会话键的唯一权威是 [`iris_memory/session.py`](./iris_memory/session.py) 的 `SessionRef.key`。
 新增代码要平台隔离时用 `platform_key()`，**不要改默认 `key`**。
 
@@ -84,7 +91,6 @@
 否则一次上游同步就可能把它删掉，而且**不会报错**。
 
 ### 规则 5：版本号只增不减，且必须加引号
-
 ```yaml
 version: "4.00.0"   # 引号不能省：YAML 会把 1.00 解析成浮点数，宿主校验报错
 ```

@@ -59,6 +59,34 @@ def _metadata_expired(metadata: Dict[str, Any], now_iso: Optional[str] = None) -
     return str(expires_at) <= now_iso
 
 
+def _metadata_owned_by(metadata: Dict[str, Any], user_id: str) -> bool:
+    """判断一条记忆是否属于该用户。
+
+    命中任一条件即为「属于」，与 ``delete_by_user`` 的判定保持一致：
+
+    - ``metadata.user_id`` 等于该用户（``save_memory`` 工具写入的形态）；
+    - ``metadata.active_users``（CSV）包含该用户（L1 总结写入的形态）。
+
+    CSV 按逗号切分后逐项精确比较，避免用户 ``u1`` 因子串匹配而命中 ``u11``。
+
+    Args:
+        metadata: 记忆的 metadata 字典。
+        user_id: 当前会话用户 ID。
+
+    Returns:
+        该记忆是否归属于该用户。
+    """
+    if not user_id:
+        return False
+    if metadata.get("user_id") == user_id:
+        return True
+    active_users = metadata.get("active_users", "")
+    if active_users:
+        participants = [u.strip() for u in str(active_users).split(",") if u.strip()]
+        return user_id in participants
+    return False
+
+
 SUPPORTED_EMBEDDING_MODELS = {
     "BAAI/bge-small-zh-v1.5": {
         "dimensions": 512,
@@ -1276,7 +1304,22 @@ class L2MemoryAdapter(Component):
         group_id: Optional[str] = None,
         top_k: int = 10,
         persona_id: str = "default",
+        user_id: Optional[str] = None,
     ) -> List[MemorySearchResult]:
+        """检索相关记忆。
+
+        Args:
+            query: 检索查询。
+            group_id: 群 ID；为 ``None`` 时不做群隔离。
+            top_k: 返回条数上限。
+            persona_id: 人格 ID。
+            user_id: 当前会话用户 ID。**私聊必须传入**：私聊的记忆统一落在
+                ``group_id=""`` 的空群桶里，只能靠用户归属做隔离；不传则
+                检索不加用户过滤（历史行为，供调试/导出等非对话场景使用）。
+
+        Returns:
+            检索结果列表。
+        """
         if not self._is_available:
             await self._try_recover()
         if not self._is_available:
@@ -1295,7 +1338,7 @@ class L2MemoryAdapter(Component):
             return await loop.run_in_executor(
                 None,
                 lambda: self._search_with_vector(
-                    vector_np, group_id, top_k, persona_id
+                    vector_np, group_id, top_k, persona_id, user_id
                 ),
             )
 
@@ -1314,12 +1357,16 @@ class L2MemoryAdapter(Component):
         group_id: Optional[str],
         top_k: int,
         persona_id: str = "default",
+        user_id: Optional[str] = None,
     ) -> List[MemorySearchResult]:
         """在锁保护下执行 FAISS 搜索 + SQLite 查询
 
         调用方（retrieve/batch_retrieve）通过 run_in_executor 在线程池中
         调用此方法。使用 RLock 保证 FAISS 和 SQLite 操作的线程安全，
         同时 RLock 允许 _db_fetchall 等内部方法重入。
+
+        ``user_id`` 非空时启用用户归属过滤（私聊隔离）：只保留
+        ``metadata.user_id`` 或 ``metadata.active_users`` 命中该用户的记忆。
         """
         with self._lock:
             if self._index is None or self._db is None:
@@ -1368,6 +1415,7 @@ class L2MemoryAdapter(Component):
 
             db_miss = 0
             group_filtered = 0
+            user_filtered = 0
             results = []
             for i in range(len(indices[0])):
                 faiss_idx = int(indices[0][i])
@@ -1409,6 +1457,17 @@ class L2MemoryAdapter(Component):
                     group_filtered += 1
                     continue
 
+                # 用户归属过滤（私聊隔离）：私聊记忆统一落在空群桶，
+                # 群隔离对它无效，只能按用户归属筛掉别人的记忆。
+                # scope=global 属显式共享资产，不受用户隔离限制。
+                if (
+                    user_id
+                    and row_metadata.get("scope") != "global"
+                    and not _metadata_owned_by(row_metadata, user_id)
+                ):
+                    user_filtered += 1
+                    continue
+
                 entry = MemoryEntry(
                     id=row_memory_id,
                     content=row_content,
@@ -1425,7 +1484,8 @@ class L2MemoryAdapter(Component):
             if not results:
                 logger.debug(
                     f"FAISS 检索最终 0 条：db_miss={db_miss}, "
-                    f"group_filtered={group_filtered}, group_id={group_id}"
+                    f"group_filtered={group_filtered}, user_filtered={user_filtered}, "
+                    f"group_id={group_id}, user_id={user_id}"
                 )
 
             return results
@@ -1456,8 +1516,12 @@ class L2MemoryAdapter(Component):
         group_id: Optional[str],
         top_k: int,
         persona_id: str = "default",
+        user_id: Optional[str] = None,
     ) -> List[MemorySearchResult]:
-        """FTS5 trigram 关键词路检索（BM25 排序，分数取负值转高优）"""
+        """FTS5 trigram 关键词路检索（BM25 排序，分数取负值转高优）
+
+        ``user_id`` 非空时启用用户归属过滤（私聊隔离），规则与向量路一致。
+        """
         if not self._fts_ok:
             return []
         match_expr = self._build_fts_match_expr(query)
@@ -1484,6 +1548,16 @@ class L2MemoryAdapter(Component):
                     "OR json_extract(m.metadata, '$.scope') = 'global')"
                 )
                 params.append(group_id)
+            if user_id:
+                # 用户归属过滤（私聊隔离），与向量路保持一致：
+                # metadata.user_id 精确命中，或 active_users CSV 含该用户。
+                # scope=global 属显式共享资产，不受用户隔离限制。
+                sql += (
+                    " AND (json_extract(m.metadata, '$.scope') = 'global' "
+                    "OR json_extract(m.metadata, '$.user_id') = ? "
+                    "OR instr(',' || COALESCE(json_extract(m.metadata, '$.active_users'), '') || ',', ?) > 0)"
+                )
+                params.extend([user_id, f",{user_id},"])
             sql += " ORDER BY bm25_score ASC LIMIT ?"
             params.append(max(1, top_k))
             try:
@@ -1541,12 +1615,15 @@ class L2MemoryAdapter(Component):
         top_k: int = 10,
         persona_id: str = "default",
         relevance_threshold: float = 0.0,
+        user_id: Optional[str] = None,
     ) -> List[MemorySearchResult]:
         """向量 + 关键词双路混合检索，RRF 融合排序。
 
         - 向量路：复用现有 FAISS 检索，按 relevance_threshold 过滤后进入融合
         - 关键词路：FTS5 trigram BM25，按排名取 top_k × pool_factor 候选
         - 融合：RRF（k 可配），融合分不再套相关性阈值（量纲不同）
+
+        ``user_id`` 会透传到两条检索路做用户归属过滤（私聊隔离）。
         """
         if not self._is_available:
             await self._try_recover()
@@ -1566,7 +1643,7 @@ class L2MemoryAdapter(Component):
             results = await loop.run_in_executor(
                 None,
                 lambda: self._search_with_vector(
-                    vector_np, group_id, top_k, persona_id
+                    vector_np, group_id, top_k, persona_id, user_id
                 ),
             )
             if relevance_threshold > 0:
@@ -1578,7 +1655,7 @@ class L2MemoryAdapter(Component):
             return await loop.run_in_executor(
                 None,
                 lambda: self._search_with_keyword(
-                    query, group_id, top_k * pool_factor, persona_id
+                    query, group_id, top_k * pool_factor, persona_id, user_id
                 ),
             )
 
@@ -1677,16 +1754,19 @@ class L2MemoryAdapter(Component):
         group_id: Optional[str] = None,
         top_k: int = 10,
         persona_id: str = "default",
+        user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """召回调试：分别执行向量路与关键词路并返回融合明细。
 
         供 Web 调试页展示两路命中与 RRF 融合过程；不参与线上注入链路。
+        ``user_id`` 可选，传入时按用户归属过滤，便于核对私聊隔离效果。
         """
         payload: Dict[str, Any] = {
             "query": query,
             "group_id": group_id,
             "top_k": top_k,
             "persona_id": persona_id,
+            "user_id": user_id,
             "fts": self.get_fts_status(),
         }
 
@@ -1708,7 +1788,7 @@ class L2MemoryAdapter(Component):
             raw_vector = await loop.run_in_executor(
                 None,
                 lambda: self._search_with_vector(
-                    vector_np, group_id, top_k, persona_id
+                    vector_np, group_id, top_k, persona_id, user_id
                 ),
             )
             vector_results = raw_vector
@@ -1725,7 +1805,7 @@ class L2MemoryAdapter(Component):
             keyword_results = await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: self._search_with_keyword(
-                    query, group_id, top_k * pool_factor, persona_id
+                    query, group_id, top_k * pool_factor, persona_id, user_id
                 ),
             )
         except Exception as e:
