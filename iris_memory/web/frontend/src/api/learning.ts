@@ -156,3 +156,16 @@ export async function setLearningStatus(table: LearningTable, ids: number[], sta
   const response = await apiPost<any>('learning/status', { table, ids, status })
   checkSuccess(response, '更新状态失败')
 }
+
+/**
+ * 删除暗语候选簇。
+ *
+ * 候选簇是聚合视图，一个簇含多条同源片段，必须传簇展开后的
+ * `candidate_ids`（而非 cluster_id），否则只会删掉代表行，
+ * 其余片段会在下一轮聚合中重新成簇。
+ */
+export async function deleteJargonCandidates(candidateIds: number[]): Promise<number> {
+  const response = await apiPost<any>('learning/candidates/delete', { candidate_ids: candidateIds })
+  checkSuccess(response, '删除暗语候选失败')
+  return response.deleted ?? candidateIds.length
+}

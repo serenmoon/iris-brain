@@ -203,6 +203,75 @@ class TestCandidateStorage:
             "total": 2, "by_status": {"collecting": 2},
         }
 
+    def test_delete_cluster_removes_all_member_fragments(self, storage):
+        """删除候选簇必须连带同源片段，否则其余片段会重新聚合成簇。"""
+        now = time.time()
+        observations = [
+            {"term": "可以把钱给我", "left": ["<B>"], "right": ["<E>"]},
+            {"term": "以把钱给我", "left": ["可"], "right": ["<E>"]},
+            {"term": "把钱给我", "left": ["以"], "right": ["<E>"]},
+        ]
+        for index in range(6):
+            storage.record_jargon_observations(
+                "g", f"u{index}", "same-message", "可以把钱给我",
+                observations, now + index, 1800,
+            )
+
+        items, total = storage.query_jargon_candidate_clusters()
+        assert total == 1
+        cluster = items[0]
+        assert cluster["cluster_size"] == 3
+        member_ids = cluster["candidate_ids"]
+        assert len(member_ids) == 3
+
+        deleted = storage.delete_jargon_candidates(member_ids)
+
+        assert deleted == 3, "没有把簇内同源片段全部删除"
+        assert storage.query_jargon_candidate_clusters()[1] == 0
+        assert storage.get_jargon_candidate_cluster_stats()["total"] == 0
+        # 证据行也要清掉，不能留孤儿
+        left = storage._db.execute(
+            "SELECT COUNT(*) FROM jargon_candidate_daily"
+        ).fetchone()[0]
+        assert left == 0
+
+    def test_delete_cluster_of_one(self, storage):
+        """单片段簇删除同样有效"""
+        self._record(storage)
+        cid = storage.get_jargon_candidate_snapshots(14)[0]["id"]
+        assert storage.delete_jargon_candidates([cid]) == 1
+        assert storage.query_jargon_candidate_clusters()[1] == 0
+
+    def test_delete_cluster_ignores_empty_ids(self, storage):
+        """空列表不报错、不误删"""
+        self._record(storage)
+        assert storage.delete_jargon_candidates([]) == 0
+        assert storage.query_jargon_candidate_clusters()[1] == 1
+
+    def test_delete_cluster_leaves_other_clusters(self, storage):
+        """删除一个簇不影响其它簇"""
+        now = time.time()
+        for index in range(6):
+            storage.record_jargon_observations(
+                "g", f"u{index}", "m1", "可以把钱给我",
+                [{"term": "可以把钱给我", "left": ["<B>"], "right": ["<E>"]}],
+                now + index, 1800,
+            )
+        storage.record_jargon_observations(
+            "g", "rail-user", "m2", "高铁",
+            [{"term": "高铁", "left": ["<B>"], "right": ["<E>"]}],
+            now, 1800,
+        )
+
+        items, total = storage.query_jargon_candidate_clusters()
+        assert total == 2
+        victim = next(item for item in items if item["term"] == "可以把钱给我")
+        storage.delete_jargon_candidates(victim["candidate_ids"])
+
+        survivors, total_after = storage.query_jargon_candidate_clusters()
+        assert total_after == 1
+        assert survivors[0]["term"] == "高铁"
+
     def test_claim_and_promote(self, storage):
         self._record(storage)
         cid = storage.get_jargon_candidate_snapshots(14)[0]["id"]

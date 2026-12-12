@@ -325,6 +325,31 @@ async def set_status():
         return handle_exception(e, "更新学习数据状态")
 
 
+async def delete_jargon_candidates():
+    """删除暗语候选簇。
+
+    候选簇是运行时聚合视图，一个簇含多条同源片段，因此前端传的是簇的
+    ``candidate_ids``（已展开的成员 ID），而不是 ``cluster_id``。
+    """
+    try:
+        data = await request.get_json(silent=True) or {}
+        ids = data.get("candidate_ids") or data.get("ids") or []
+        if not isinstance(ids, list) or not ids:
+            return _bad_request("缺少 candidate_ids 参数")
+
+        component, error = get_learning_component()
+        if error:
+            return error
+
+        deleted = component.storage.delete_jargon_candidates(ids)
+
+        logger.info(f"删除暗语候选：ids={ids}, deleted={deleted}")
+        return jsonify({"success": True, "deleted": deleted})
+
+    except Exception as e:
+        return handle_exception(e, "删除暗语候选")
+
+
 def register_learning_routes(context) -> None:
     prefix = f"/{PLUGIN_NAME}/learning"
 
@@ -333,6 +358,12 @@ def register_learning_routes(context) -> None:
         (f"{prefix}/groups", list_groups, ["GET"], "获取学习数据群列表"),
         (f"{prefix}/stats", get_stats, ["GET"], "获取学习统计"),
         (f"{prefix}/candidates", list_jargon_candidates, ["GET"], "获取暗语候选"),
+        (
+            f"{prefix}/candidates/delete",
+            delete_jargon_candidates,
+            ["POST"],
+            "删除暗语候选",
+        ),
         (f"{prefix}/add", add_item, ["POST"], "新增学习数据"),
         (f"{prefix}/update", update_item, ["POST"], "更新学习数据"),
         (f"{prefix}/delete", delete_items, ["POST"], "删除学习数据"),

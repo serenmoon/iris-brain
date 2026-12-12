@@ -2037,6 +2037,36 @@ class LearningStorage:
             ).fetchone()
             return int(row["c"])
 
+    def delete_jargon_candidates(self, candidate_ids: List[int]) -> int:
+        """删除暗语候选及其证据行
+
+        候选簇是运行时聚合出来的视图，一个簇对应 ``jargon_candidate`` 里的
+        多条同源片段（簇的 ``candidate_ids``）。删除必须按簇展开后的成员 ID
+        逐条删除，只删「代表行」会让其余片段在下一轮聚合里重新组合成簇。
+
+        同时清理 ``jargon_candidate_daily`` 的滚动证据，避免留下孤儿行。
+
+        Args:
+            candidate_ids: 要删除的候选 ID 列表（通常来自簇的 ``candidate_ids``）。
+
+        Returns:
+            实际删除的 ``jargon_candidate`` 行数。
+        """
+        ids = [int(i) for i in candidate_ids if i is not None]
+        if not ids:
+            return 0
+        placeholders = ",".join("?" for _ in ids)
+        with self._lock:
+            self._db.execute(
+                f"DELETE FROM jargon_candidate_daily WHERE candidate_id IN ({placeholders})",
+                ids,
+            )
+            cur = self._db.execute(
+                f"DELETE FROM jargon_candidate WHERE id IN ({placeholders})", ids
+            )
+            self._db.commit()
+            return cur.rowcount
+
     def delete_rows(self, table: str, ids: List[int]) -> int:
         """按 id 批量删除条目
 

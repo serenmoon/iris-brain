@@ -378,7 +378,7 @@
         </v-card-title>
         <v-card-text class="pt-0">
           <v-table v-if="jargonCandidates.length" density="compact" class="iris-table">
-            <thead><tr><th>候选簇</th><th>群</th><th>消息</th><th>用户</th><th>统计分</th><th>状态</th><th>判定原因</th></tr></thead>
+            <thead><tr><th>候选簇</th><th>群</th><th>消息</th><th>用户</th><th>统计分</th><th>状态</th><th>判定原因</th><th class="text-right">操作</th></tr></thead>
             <tbody>
               <tr v-for="item in jargonCandidates" :key="item.cluster_id">
                 <td>
@@ -400,6 +400,19 @@
                 <td>{{ item.local_score.toFixed(2) }}</td>
                 <td><v-chip size="x-small" variant="tonal">{{ item.state }}</v-chip></td>
                 <td class="cell-ellipsis" :title="item.verdict_reason || ''">{{ item.verdict_reason || '—' }}</td>
+                <td class="text-right">
+                  <v-btn
+                    icon="mdi-delete"
+                    size="x-small"
+                    variant="text"
+                    color="error"
+                    @click="confirmDeleteCandidate(item)"
+                  >
+                    <v-tooltip activator="parent" location="bottom">
+                      删除该候选{{ item.cluster_size > 1 ? `（含 ${item.cluster_size} 个同源片段）` : '' }}
+                    </v-tooltip>
+                  </v-btn>
+                </td>
               </tr>
             </tbody>
           </v-table>
@@ -548,6 +561,7 @@ import {
   addLearningItem,
   updateLearningItem,
   deleteLearningItems,
+  deleteJargonCandidates,
   setLearningStatus,
   type LearningTable,
   type LearningStats,
@@ -879,6 +893,29 @@ const confirmDelete = (table: LearningTable, item: LearningRow) => {
       notify((e as Error).message || '删除失败', 'error')
     }
   })
+}
+
+/**
+ * 删除暗语候选簇。
+ *
+ * 簇是聚合视图，删除要连带它的同源片段，否则其余片段会重新成簇；
+ * 因此传 `candidate_ids` 而不是代表行的 id。
+ */
+const confirmDeleteCandidate = (item: JargonCandidateItem) => {
+  const ids = item.candidate_ids?.length ? item.candidate_ids : [item.id]
+  const extra = item.cluster_size > 1 ? `（含 ${item.cluster_size} 个同源片段）` : ''
+  showConfirm(
+    `确认要删除候选「${item.term}」${extra}吗？此操作不可逆，删除后同源片段需重新积累才会再次出现。`,
+    async () => {
+      try {
+        await deleteJargonCandidates(ids)
+        notify('已删除该候选簇')
+        await loadStats()
+      } catch (e: unknown) {
+        notify((e as Error).message || '删除候选失败', 'error')
+      }
+    }
+  )
 }
 
 // ============================================

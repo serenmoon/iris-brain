@@ -789,3 +789,50 @@ def test_private_isolation_regression_suite_exists():
         "核心用例「A 的记忆 B 读不到」被删除了"
     )
     assert "test_group_chat_behavior_unchanged" in body, "群聊不回归的用例被删除了"
+
+
+# ======================================================================
+# 暗语候选删除（4.01.0）
+#
+# 候选簇是运行时聚合视图：一个簇对应 jargon_candidate 里多条同源片段。
+# 删除必须按簇展开后的成员 ID 逐条删除 —— 只删「代表行」时，其余片段会在
+# 下一轮聚合里重新成簇，表现为「删了又回来」。这条语义极易被后续改动
+# 退回成按单 id 删除，所以必须由守卫钉住。
+# ======================================================================
+
+
+def test_jargon_candidate_delete_expands_cluster():
+    """删除候选必须按簇成员展开，且清理证据行。"""
+    storage_src = _read("iris_memory/learning/storage.py")
+
+    assert "def delete_jargon_candidates(" in storage_src, (
+        "暗语候选删除方法被删除了"
+    )
+    body = _function_body(storage_src, "def delete_jargon_candidates(")
+    assert "jargon_candidate_daily" in body, "删除候选没有清理证据行，会留下孤儿"
+    assert "jargon_candidate WHERE id IN" in body, "删除候选没有按 id 批量删除"
+
+    # 前端必须传簇的 candidate_ids，而不是代表行 id
+    view = _read("iris_memory/web/frontend/src/views/LearningView.vue")
+    assert "confirmDeleteCandidate" in view, "候选表格的删除入口被删除了"
+    assert "item.candidate_ids" in view, (
+        "前端没有用 candidate_ids 删除，只删代表行会让簇重新出现"
+    )
+
+    api = _read("iris_memory/web/frontend/src/api/learning.ts")
+    assert "deleteJargonCandidates" in api, "前端候选删除 API 封装被删除了"
+    assert "candidate_ids: candidateIds" in api, "候选删除 API 没有传 candidate_ids"
+
+    # 后端路由必须在位
+    routes = _read("iris_memory/web/routes/learning.py")
+    assert "candidates/delete" in routes, "候选删除路由被删除了"
+    assert "def delete_jargon_candidates(" in routes, "候选删除处理器被删除了"
+
+
+def test_jargon_candidate_delete_regression_suite_exists():
+    """「删了又回来」的回归用例必须在位。"""
+    path = ROOT / "tests/learning/test_storage.py"
+    body_path_text = path.read_text(encoding="utf-8-sig")
+    assert "test_delete_cluster_removes_all_member_fragments" in body_path_text, (
+        "簇删除的核心回归用例被删除了"
+    )
