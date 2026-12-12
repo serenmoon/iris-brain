@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [4.02.0] - 2026-12-12
+
+**「检索哪些知识库」改为面板勾选，不再需要手填名称。**
+
+### Changed
+
+- `kb.sources` 增加 `_special: "select_knowledgebase"` 标记，面板改用 AstrBot
+  原生知识库选择器（带搜索、多选、显示文档数与块数），与框架自身的知识库
+  配置体验一致。
+
+  此前是纯文本框，需要**手动输入知识库名称**——名字打错、改名、或不确定
+  存在哪些库时都会静默失效（表现为「知识层启用了但检索不到内容」）。
+
+### 兼容性
+
+- 配置格式不变：控件输出的仍是 `kb_name` 字符串数组，与 `kb.sources`
+  原有类型（`list[string]`）完全一致，**已有配置无需迁移**。
+- 消费端（`kb/component.py:_read_source_names`）本就同时接受列表与逗号
+  分隔字符串，本次只改渲染方式，不改数据语义。
+- 无后端代码变更，`_special` 完全由宿主前端消费。
+
+### Verified
+
+- `_conf_schema.json` JSON 合法，`kb.sources` 解析结果含 `_special` 标记。
+- 守卫测试 **52 项**全部通过。
+- `tests/config` + `tests/fork`：67 passed，1 failed
+  （`test_schema_defaults_match_dataclass_defaults` 为**既存失败**，
+  已用 1.5.2 原始树对照确认，未覆盖键集合与改动前完全相同）。
+- 版本号 `4.01.1 → 4.02.0`（功能更新，`YY` +1）。
+
 ## [4.01.1] - 2026-12-12
 
 **别名方向自检 + 配置文件 BOM 兼容。**

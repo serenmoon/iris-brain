@@ -394,8 +394,9 @@
         "items": {
           "type": "string"
         },
+        "_special": "select_knowledgebase",
         "description": "检索哪些知识库",
-        "hint": "填写 AstrBot 中已创建的知识库名称（可多个）。留空则本功能不生效"
+        "hint": "从面板列表勾选 AstrBot 中已创建的知识库（可多选）。留空则本功能不生效"
       },
       "top_k": {
         "type": "int",
