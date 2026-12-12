@@ -259,11 +259,12 @@ class TestFavorabilityDeltaInPrompt:
         return ProfileAnalyzer(mock_llm_manager)
 
     def test_mid_prompt_includes_favorability_delta_when_enabled(self, analyzer):
-        """favorability_enable=True 时 MID prompt 包含 favorability_delta"""
+        """显式回退到画像维护好感度时，MID prompt 包含 favorability_delta"""
         mock_config = MagicMock()
         mock_config.get = MagicMock(
             side_effect=lambda key, default=None: {
                 "profile.favorability_enable": True,
+                "profile.favorability_owned_by_emotion": False,
                 "profile_message_max_chars": 0,
                 "profile_max_messages_for_user_analysis": 30,
             }.get(key, default)
@@ -306,6 +307,7 @@ class TestFavorabilityDeltaInPrompt:
         mock_config.get = MagicMock(
             side_effect=lambda key, default=None: {
                 "profile.favorability_enable": True,
+                "profile.favorability_owned_by_emotion": False,
                 "profile_message_max_chars": 0,
                 "profile_max_messages_for_user_analysis": 30,
             }.get(key, default)

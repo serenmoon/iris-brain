@@ -7,6 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 （暂无）
 
+## [5.00.0] - 2026-12-12
+
+**好感度收归情绪中枢统一管理，画像不再演化 —— 不兼容变更。**
+
+### 为什么要合并
+
+好感度此前在两个地方各存一份，语义完全相同却各自演化：
+
+| | 画像 `favorability` | 情绪中枢 `affection` |
+| --- | --- | --- |
+| 更新源 | 画像分析 LLM | 潜意识 LLM（每条消息） |
+| 单轮上限 | ±20 | ±5 |
+| 存储 | `user_profile:*`（KV） | `emotion.db · emotion_user` |
+| 注入 | `好感度: 65(熟悉)` | `好感度：52.3/100` |
+
+后果有三条：模型同时收到**两个不同的好感度数字**不知道信哪个；
+同一件事被两套 LLM 各算一次（成本翻倍）；排查问题要同时看两个库。
+
+根因是情绪中枢整体移植自 `middcom/astrbot_plugin_affection`，
+而画像系统早就有了自己的好感度，移植时没有做归属划分。
+
+### Changed（不兼容）
+
+- **好感度归情绪中枢**（`emotion.affection`）统一维护；画像侧不再用
+  `favorability_delta` 演化，只保留字段值用于展示与手工设定。
+- **注入去重**：归情绪中枢后，画像 section 不再重复输出好感度，
+  模型只看到一个数字。
+- **画像分析不再产出 `favorability_delta`**：省一个 LLM 输出字段。
+
+### Added
+
+- 配置 `profile.favorability_owned_by_emotion`（默认 `true`）。
+  设为 `false` 可完整回退到「画像自己维护好感度」的旧行为。
+- `EmotionComponent._seed_affection_from_profile()`：老用户首次交互时，
+  把画像里的历史 `favorability` 一次性迁入 `emotion.affection`，
+  避免被重置成 `initial_affection`。
+
+### Migration
+
+已有数据按 **情绪 0.7 / 画像 0.3** 加权合并（画像值多为手工设定，
+情绪值是 154 轮真实互动累积，故以情绪为主）：
+
+```
+new_favorability = affection × 0.7 + favorability × 0.3
+```
+
+本次实测：`53.342 × 0.7 + 86.0 × 0.3 = 63.14`
+
+- **无需 schema 变更**：`emotion_user.affection` 列保留，继续作为唯一写入点。
+- 老用户画像值会在首次交互时自动迁入，无需手工跑脚本。
+
+### Verified
+
+- 守卫测试 52 → **55 项**全部通过，新增 3 条钉住归属关系。
+  变异测试确认有效：把归属开关默认改成 `false`（模拟双写回归）→ 守卫 **失败 3 项**。
+- `tests/profile`：**113 项全部通过**。
+  其中 6 项原断言「画像会更新 favorability」，已按新架构更新为
+  显式关闭归属开关后再测旧行为。
+- 全量 `pytest tests/`：**2126 passed, 19 failed**。与已知失败集合逐条一致，
+  **无新增回归**。
+- 数据合并实测：`emotion 53.342 × 0.7 + profile 86.0 × 0.3 = 63.14`，
+  写回并回读确认。
+
+### 回退方法
+
+1. `profile.favorability_owned_by_emotion` 设为 `false` → 恢复双写旧行为
+2. 数据回滚：把 `favorability` 改回合并前的 86（或按需调整）
+
+版本号 `4.02.0 → 5.00.0`（大版本：不兼容的行为变更）。
+
 ## [4.02.0] - 2026-12-12
 
 **「检索哪些知识库」改为面板勾选，不再需要手填名称。**

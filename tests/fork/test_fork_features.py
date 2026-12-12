@@ -836,3 +836,59 @@ def test_jargon_candidate_delete_regression_suite_exists():
     assert "test_delete_cluster_removes_all_member_fragments" in body_path_text, (
         "簇删除的核心回归用例被删除了"
     )
+
+
+# ======================================================================
+# 好感度归属：情绪中枢（4.03.0）
+#
+# 合并前好感度在画像（profile.favorability）和情绪中枢（emotion.affection）
+# 各存一份，两套 LLM 分析各自累加、互相覆盖，模型还会同时看到两个
+# 「好感度」数字。现统一由情绪中枢维护，画像停止演化。
+#
+# 这三条守卫钉住归属关系，防止后续改动又把双写加回来。
+# ======================================================================
+
+
+def test_favorability_owned_by_emotion():
+    """画像不再演化 favorability，且由配置开关控制可回退。"""
+    defaults = _read("iris_memory/config/defaults.py")
+    assert "favorability_owned_by_emotion" in defaults, (
+        "好感度归属开关被删除了，无法回退到画像维护"
+    )
+
+    user_profile = _read("iris_memory/profile/user_profile.py")
+    body = _function_body(user_profile, "async def update_from_analysis(")
+    assert "favorability_owned_by_emotion" in body, (
+        "画像更新没有检查归属开关，会与情绪中枢重复演化好感度"
+    )
+
+    analyzer = _read("iris_memory/profile/analyzer.py")
+    fav = _function_body(analyzer, "def _favorability_enabled(")
+    assert "favorability_owned_by_emotion" in fav, (
+        "画像分析仍在产出 favorability_delta，会产生第二套好感度"
+    )
+
+
+def test_favorability_injected_once_only():
+    """好感度只能注入一次：归情绪中枢时画像侧不再输出。"""
+    hook = _read(REQUEST_HOOK)
+    assert "favorability_owned_by_emotion" in hook, (
+        "注入链路没有检查归属开关，模型会看到两个好感度数字"
+    )
+    # 情绪中枢的注入必须保留好感度
+    component = _read("iris_memory/emotion/component.py")
+    assert "好感 " in component or "好感度" in component, (
+        "情绪中枢不再注入好感度，合并后就没有任何地方显示它了"
+    )
+
+
+def test_emotion_seeds_affection_from_profile():
+    """老用户的画像好感度必须能迁入情绪中枢，否则会被重置成初值。"""
+    component = _read("iris_memory/emotion/component.py")
+    assert "def _seed_affection_from_profile(" in component, (
+        "缺少好感度迁移函数，老用户的历史好感度会丢失"
+    )
+    update = _function_body(component, "async def record_turn(")
+    assert "_seed_affection_from_profile(" in update, (
+        "迁移函数没有被调用，老用户好感度不会迁入"
+    )

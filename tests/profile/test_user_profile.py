@@ -131,6 +131,7 @@ class TestUserProfileManager:
             mock_config_obj = MagicMock()
             mock_config_obj.get.side_effect = lambda k, d=None: {
                 "profile.favorability_enable": True,
+                "profile.favorability_owned_by_emotion": False,
                 "profile_favorability_max_delta": 20.0,
             }.get(k, d)
             mock_config.return_value = mock_config_obj
@@ -155,6 +156,7 @@ class TestUserProfileManager:
             mock_config_obj = MagicMock()
             mock_config_obj.get.side_effect = lambda k, d=None: {
                 "profile.favorability_enable": True,
+                "profile.favorability_owned_by_emotion": False,
                 "profile_favorability_max_delta": 20.0,
             }.get(k, d)
             mock_config.return_value = mock_config_obj
@@ -179,6 +181,7 @@ class TestUserProfileManager:
             mock_config_obj = MagicMock()
             mock_config_obj.get.side_effect = lambda k, d=None: {
                 "profile.favorability_enable": True,
+                "profile.favorability_owned_by_emotion": False,
                 "profile_favorability_max_delta": 20.0,
             }.get(k, d)
             mock_config.return_value = mock_config_obj
@@ -204,6 +207,7 @@ class TestUserProfileManager:
             mock_config_obj = MagicMock()
             mock_config_obj.get.side_effect = lambda k, d=None: {
                 "profile.favorability_enable": True,
+                "profile.favorability_owned_by_emotion": False,
                 "profile_favorability_max_delta": 20.0,
             }.get(k, d)
             mock_config.return_value = mock_config_obj
@@ -254,6 +258,7 @@ class TestUserProfileManager:
             mock_config_obj = MagicMock()
             mock_config_obj.get.side_effect = lambda k, d=None: {
                 "profile.favorability_enable": True,
+                "profile.favorability_owned_by_emotion": False,
                 "profile_favorability_max_delta": 20.0,
             }.get(k, d)
             mock_config.return_value = mock_config_obj

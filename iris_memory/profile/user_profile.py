@@ -198,9 +198,17 @@ class UserProfileManager:
                 profile.set_field_meta("emotional_baseline", meta)
                 updated = True
 
+        # 好感度归情绪中枢统一管理（emotion.affection），画像不再演化它。
+        # 画像侧只保留 favorability 字段用于展示历史值与手工设定，
+        # 避免同一语义被两套 LLM 分析各自累加、互相覆盖。
+        # 若确实需要画像继续维护，把 profile.favorability_enable 打开且
+        # profile.favorability_owned_by_emotion 设为 false 即可回退。
         if favorability_delta is not None:
             config = get_config()
-            if config.get("profile.favorability_enable"):
+            owned_by_emotion = bool(
+                config.get("profile.favorability_owned_by_emotion", True)
+            )
+            if config.get("profile.favorability_enable") and not owned_by_emotion:
                 max_delta = float(config.get("profile_favorability_max_delta", 20.0))  # type: ignore[arg-type]
                 clamped_delta = max(
                     -max_delta, min(max_delta, float(favorability_delta))

@@ -2094,7 +2094,16 @@ def _format_profiles_for_injection(
         user_parts.append(f"沟通偏好: {user_profile.communication_style}")
     if user_profile.emotional_baseline:
         user_parts.append(f"情感: {user_profile.emotional_baseline}")
-    if favorability_enabled and user_profile.favorability > 0:
+    # 好感度归情绪中枢统一维护（emotion section 已注入），此处不再重复，
+    # 否则模型会同时看到两个「好感度」数字。仅在回退到画像自己维护时输出。
+    favorability_owned_by_emotion = bool(
+        config.get("profile.favorability_owned_by_emotion", True)
+    )
+    if (
+        favorability_enabled
+        and not favorability_owned_by_emotion
+        and user_profile.favorability > 0
+    ):
         level = favorability_level(user_profile.favorability)
         user_parts.append(f"好感度: {int(user_profile.favorability)}({level})")
     if user_profile.bot_relationship:

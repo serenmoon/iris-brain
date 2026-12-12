@@ -201,8 +201,12 @@ class EmotionComponent(Component):
             user = self.get_user_state(user_id, persona_id)
             now = time.time()
 
-            # 首轮：只记录，不改数值
+            # 首轮：只记录，不改数值。
+            # 若该用户此前只有画像里的好感度（合并前的老数据），
+            # 在此一次性迁入情绪中枢，之后由情绪中枢独占演化。
             if user.turn_count == 0:
+                await self._seed_affection_from_profile(user_id, persona_id)
+                user = self.get_user_state(user_id, persona_id)
                 user.turn_count = 1
                 user.last_interaction = now
                 user.last_update = now
@@ -483,6 +487,12 @@ class EmotionComponent(Component):
             return DEFAULT_DRIVE
 
     def _initial_affection(self) -> float:
+        """新用户的初始好感度。
+
+        好感度已收归情绪中枢统一管理（画像侧不再演化 favorability）。
+        新用户仍以配置的 ``emotion.initial_affection`` 起步；已有用户由
+        ``_seed_affection_from_profile`` 从画像的历史值一次性迁移过来。
+        """
         if self._config is None:
             return DEFAULT_AFFECTION
         try:
@@ -491,6 +501,44 @@ class EmotionComponent(Component):
             )
         except (TypeError, ValueError):
             return DEFAULT_AFFECTION
+
+    async def _seed_affection_from_profile(self, user_id: str, persona_id: str) -> None:
+        """首次见到该用户时，用画像里的 favorability 作为好感度起点。
+
+        合并前的历史数据里，好感度在画像（``profile.favorability``）和情绪
+        中枢（``emotion.affection``）各存了一份。收归情绪中枢后，老用户的
+        画像值需要迁移一次，否则会被重置成 ``initial_affection``。
+
+        只在该用户尚无情绪记录时执行，迁移后由情绪中枢独占演化。
+
+        Args:
+            user_id: 已归一化的用户标识。
+            persona_id: 人格标识。
+        """
+        try:
+            from ..config import get_config
+
+            config = get_config()
+            if not bool(config.get("profile.favorability_owned_by_emotion", True)):
+                return
+            from ..core import get_component_manager
+            from ..profile.storage import ProfileStorage
+
+            manager = get_component_manager()
+            profile_storage = manager.get_component("profile", ProfileStorage)
+            if not profile_storage or not getattr(profile_storage, "is_available", False):
+                return
+            profile = await profile_storage.get_or_create(user_id, "", persona_id)
+            value = float(getattr(profile, "favorability", 0.0) or 0.0)
+            if value <= 0:
+                return
+            user = self.get_user_state(user_id, persona_id)
+            user.affection = clamp(value, AFFECTION_MIN, AFFECTION_MAX)
+            logger.info(
+                f"好感度从画像迁移到情绪中枢：user={user_id} value={value:.2f}"
+            )
+        except Exception as exc:
+            logger.debug(f"好感度迁移跳过：{exc}")
 
     @staticmethod
     def _get_llm_manager() -> Any:

@@ -565,11 +565,20 @@ tier=mid 只更新中期字段，tier=long 只更新长期字段，tier=combined
 
     @staticmethod
     def _favorability_enabled() -> bool:
-        """读取好感度功能开关。"""
+        """读取好感度功能开关。
+
+        好感度已收归情绪中枢（``emotion.affection``）统一维护，
+        画像分析不再产出 ``favorability_delta`` —— 这样既省一次 LLM
+        输出字段，也避免两套分析各写一份好感度互相覆盖。
+        需要回退时把 ``profile.favorability_owned_by_emotion`` 设为 false。
+        """
         try:
-            return bool(get_config().get("profile.favorability_enable", True))
+            config = get_config()
+            if bool(config.get("profile.favorability_owned_by_emotion", True)):
+                return False
+            return bool(config.get("profile.favorability_enable", True))
         except RuntimeError:
-            return True
+            return False
 
     @staticmethod
     def _favorability_schema_line(enabled: bool) -> str:

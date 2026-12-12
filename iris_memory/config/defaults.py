@@ -61,6 +61,10 @@ class ProfileConfig:
     analysis_provider: str = ""
     enable_auto_injection: bool = True
     favorability_enable: bool = True
+    # 好感度归属：True 表示由情绪中枢（emotion.affection）统一维护，
+    # 画像侧不再用 favorability_delta 演化（避免两套 LLM 各写一份）。
+    # 设为 False 可回退到「画像自己维护好感度」的旧行为。
+    favorability_owned_by_emotion: bool = True
     timeout_ms: int = 0
 
 

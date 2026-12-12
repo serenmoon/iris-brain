@@ -1,7 +1,7 @@
 name: astrbot_plugin_iris_memory # 插件唯一识别名，以 astrbot_plugin_ 前缀开头（**不要改**：它决定数据目录 data/plugin_data/<name>/，改名会丢数据）
 display_name: 大脑  # 面板与插件市场显示的名字
 desc: 以大脑为模型组织的智能陪伴插件，集分层记忆、情绪中枢、知识层、主动回复与人格自学习迭代于一体，并提供知识图谱、画像和 Dashboard 管理。
-version: "4.02.0" # 插件版本号（必须加引号，否则 YAML 会解析成浮点数，AstrBot 更新校验失败；规则见 FORK.md）
+version: "5.00.0" # 插件版本号（必须加引号，否则 YAML 会解析成浮点数，AstrBot 更新校验失败；规则见 FORK.md）
 author: Leafiber # 原作者
 repo: https://github.com/serenmoon/iris-brain # 插件的仓库地址（本仓库，已与上游独立）
 
