@@ -892,3 +892,21 @@ def test_emotion_seeds_affection_from_profile():
     assert "_seed_affection_from_profile(" in update, (
         "迁移函数没有被调用，老用户好感度不会迁入"
     )
+
+
+def test_merge_weight_policy_is_documented():
+    """合并重复能力时的权重约定必须留在维护手册里。
+
+    这条规则来自一次真实合并（好感度在画像与情绪中枢各存一份）：
+    系统累积值权重 5~7、用户手工值权重 3~5，以系统值为主。
+    规则本身是人工决策，代码无法自证，只能靠文档承载；这里钉住它的存在，
+    防止后续整理文档时被删掉、下次合并又从头讨论一遍。
+    """
+    doc = _read("MAINTENANCE.md")
+    assert "规则 6" in doc, "合并权重规则（规则 6）被删除了"
+    assert "0.5~0.7" in doc or "0.5–0.7" in doc, (
+        "系统值权重区间被改动或删除"
+    )
+    assert "0.3~0.5" in doc or "0.3–0.5" in doc, (
+        "用户手工值权重区间被改动或删除"
+    )
