@@ -78,7 +78,10 @@ class HiddenConfigManager:
                 return
 
             try:
-                with open(self._path, "r", encoding="utf-8") as f:
+                # utf-8-sig 兼容带 BOM 的文件：Windows 记事本或部分面板编辑器
+                # 会在保存时写入 BOM，用纯 utf-8 读取会抛 JSONDecodeError
+                # （"Unexpected UTF-8 BOM"），表现为「配置明明在却不生效」。
+                with open(self._path, "r", encoding="utf-8-sig") as f:
                     data = json.load(f)
 
                 if isinstance(data, dict):

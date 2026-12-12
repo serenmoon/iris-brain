@@ -674,11 +674,16 @@ class L2MemoryAdapter(Component):
             logger.warning(f"FTS 写入同步失败（启动时计数校验会自愈）：{e}")
 
     def _load_meta(self) -> Dict[str, Any]:
-        """加载 index_meta.json"""
+        """加载 index_meta.json
+
+        用 ``utf-8-sig`` 读取以兼容手工编辑时写入的 BOM；否则 BOM 会让
+        ``json.loads`` 抛错，元数据被静默丢弃（走 ``except`` 返回 ``{}``），
+        表现为索引信息「莫名重置」。
+        """
         meta_path = self._persist_dir / "index_meta.json"
         if meta_path.exists():
             try:
-                return json.loads(meta_path.read_text(encoding="utf-8"))
+                return json.loads(meta_path.read_text(encoding="utf-8-sig"))
             except Exception:
                 pass
         return {}
